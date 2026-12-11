@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
+val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")\nval appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.0").get()\nval appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
 
 android {
     namespace = "com.sugionoofficial.aislot"
