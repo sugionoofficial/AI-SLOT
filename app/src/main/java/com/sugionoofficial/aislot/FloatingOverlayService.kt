@@ -19,6 +19,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.util.TypedValue
 
@@ -27,11 +29,25 @@ class FloatingOverlayService : Service() {
     private var overlayView: View? = null
     private lateinit var summaryView: TextView
     private val preferences by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private var receiverRegistered = false
+    private val ocrReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshSummary()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startAsForegroundService()
+        val filter = IntentFilter(ScreenCaptureService.ACTION_OCR_UPDATED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(ocrReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(ocrReceiver, filter)
+        }
+        receiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -186,6 +202,10 @@ class FloatingOverlayService : Service() {
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
         overlayView = null
+        if (receiverRegistered) {
+            try { unregisterReceiver(ocrReceiver) } catch (_: Exception) { }
+            receiverRegistered = false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else {
             @Suppress("DEPRECATION")
             stopForeground(true)
