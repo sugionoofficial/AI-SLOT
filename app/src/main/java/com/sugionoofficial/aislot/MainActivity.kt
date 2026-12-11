@@ -141,8 +141,7 @@ class MainActivity : Activity() {
         })
 
         statusView = TextView(this).apply {
-            text = "Versi ${BuildConfig.VERSION_NAME}
-Status: floating dan OCR lokal siap diuji."
+            text = "Versi ${BuildConfig.VERSION_NAME}\nStatus: floating dan OCR lokal siap diuji."
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 18)
@@ -250,8 +249,7 @@ Status: floating dan OCR lokal siap diuji."
                 val newer = compareVersions(latest, current) > 0
                 runOnUiThread {
                     statusView.text = if (newer) {
-                        "Versi baru tersedia: $latest
-$url"
+                        "Versi baru tersedia: $latest\n$url"
                     } else {
                         "Aplikasi sudah terbaru ($latest)."
                     }
@@ -278,6 +276,8 @@ $url"
     }
 
     companion object {
+        const val EXTRA_DOWNLOAD_URL = "com.sugionoofficial.aislot.EXTRA_DOWNLOAD_URL"
+        const val EXTRA_INSTALL_URI = "com.sugionoofficial.aislot.EXTRA_INSTALL_URI"
         private const val REQUEST_SCREEN_CAPTURE = 4103
     }
 }
