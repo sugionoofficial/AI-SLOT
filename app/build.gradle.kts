@@ -3,7 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")\nval appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.0").get()\nval appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
+val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
+val appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.0").get()
+val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
 
 android {
     namespace = "com.sugionoofficial.aislot"
@@ -17,8 +19,8 @@ android {
         applicationId = "com.sugionoofficial.aislot"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {
@@ -52,5 +54,6 @@ android {
 }
 
 dependencies {
-    implementation("com.google.mlkit:text-recognition:16.0.1")\n    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }
