@@ -11,6 +11,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.ScrollView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -86,86 +90,125 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 36, 32, 36)
+            setPadding(22, 26, 22, 28)
+            setBackgroundColor(Color.rgb(10, 14, 19))
         }
-
-        root.addView(TextView(this).apply {
+        page.addView(TextView(this).apply {
             text = "AI-SLOT"
-            textSize = 30f
+            textSize = 32f
+            setTextColor(Color.rgb(0, 235, 150))
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
         })
-        root.addView(TextView(this).apply {
-            text = "FLOATING GAME OBSERVER"
-            textSize = 14f
+        page.addView(TextView(this).apply {
+            text = "PREMIUM GAME OBSERVER"
+            textSize = 11f
+            letterSpacing = 0.18f
+            setTextColor(Color.rgb(151, 171, 181))
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 24)
+            setPadding(0, 5, 0, 24)
         })
 
-        overlayStatusView = TextView(this).apply {
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 12)
+        val statusCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(17, 15, 17, 15)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(22, 29, 36))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(0, 110, 80))
+            }
         }
-        root.addView(overlayStatusView)
+        statusCard.addView(TextView(this).apply {
+            text = "SYSTEM STATUS"
+            textSize = 10f
+            setTextColor(Color.rgb(0, 220, 145))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        overlayStatusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 9, 0, 0)
+        }
+        statusCard.addView(overlayStatusView)
+        page.addView(statusCard)
 
-        root.addView(Button(this).apply {
-            text = "1. Aktifkan Izin Floating"
-            setOnClickListener { requestOverlayPermission() }
+        page.addView(sectionLabel("FLOATING CONTROL"))
+        page.addView(premiumButton("AKTIFKAN IZIN FLOATING") { requestOverlayPermission() })
+        page.addView(premiumButton("JALANKAN FLOATING PANEL") { startFloatingPanel() })
+        page.addView(premiumButton("HENTIKAN FLOATING PANEL", muted = true) {
+            stopService(Intent(this@MainActivity, FloatingOverlayService::class.java))
+            statusView.text = "Floating panel dihentikan."
         })
-        root.addView(Button(this).apply {
-            text = "2. Jalankan Floating Panel"
-            setOnClickListener { startFloatingPanel() }
-        })
-        root.addView(Button(this).apply {
-            text = "Hentikan Floating Panel"
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, FloatingOverlayService::class.java))
-                statusView.text = "Floating panel dihentikan."
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "3. Mulai OCR (Izin Berbagi Layar)"
-            setOnClickListener { requestScreenCapture() }
-        })
-        root.addView(Button(this).apply {
-            text = "Hentikan OCR"
-            setOnClickListener {
-                val stopIntent = Intent(this@MainActivity, ScreenCaptureService::class.java)
-                    .setAction(ScreenCaptureService.ACTION_STOP)
-                startService(stopIntent)
-                statusView.text = "Perintah menghentikan OCR telah dikirim."
-            }
+
+        page.addView(sectionLabel("SCREEN RECOGNITION"))
+        page.addView(premiumButton("MULAI OCR  •  IZIN BERBAGI LAYAR") { requestScreenCapture() })
+        page.addView(premiumButton("HENTIKAN OCR", muted = true) {
+            val stopIntent = Intent(this@MainActivity, ScreenCaptureService::class.java)
+                .setAction(ScreenCaptureService.ACTION_STOP)
+            startService(stopIntent)
+            statusView.text = "Perintah menghentikan OCR telah dikirim."
         })
 
         statusView = TextView(this).apply {
-            text = "Versi ${BuildConfig.VERSION_NAME}\nStatus: floating dan OCR lokal siap diuji."
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 18)
-        }
-        root.addView(statusView)
-
-        root.addView(Button(this).apply {
-            text = "Periksa Pembaruan"
-            setOnClickListener { checkForUpdate() }
-        })
-
-        root.addView(TextView(this).apply {
-            text = "OCR hanya berjalan setelah persetujuan berbagi layar dari Android. Teks yang dikenali diproses di perangkat dan tidak menjamin prediksi hasil game."
+            text = "Versi ${BuildConfig.VERSION_NAME}  •  Siap digunakan"
             textSize = 12f
+            setTextColor(Color.rgb(190, 204, 211))
             gravity = Gravity.CENTER
-            setPadding(0, 22, 0, 0)
+            setPadding(8, 15, 8, 15)
+        }
+        page.addView(statusView)
+        page.addView(premiumButton("PERIKSA PEMBARUAN") { checkForUpdate() })
+
+        page.addView(TextView(this).apply {
+            text = "OCR diproses secara lokal setelah persetujuan Android. Statistik WIN/LOSS adalah catatan manual, bukan prediksi hasil game."
+            textSize = 10f
+            setTextColor(Color.rgb(122, 140, 150))
+            gravity = Gravity.CENTER
+            setPadding(12, 18, 12, 8)
         })
-        setContentView(root)
+
+        val scroll = ScrollView(this).apply {
+            fillViewport = true
+            setBackgroundColor(Color.rgb(10, 14, 19))
+            addView(page)
+        }
+        setContentView(scroll)
         overlayStatusView.text = if (Settings.canDrawOverlays(this)) {
-            "Izin overlay: aktif"
+            "●  Overlay permission: ACTIVE"
         } else {
-            "Izin overlay: belum diberikan"
+            "○  Overlay permission: NOT GRANTED"
         }
     }
+
+    private fun sectionLabel(label: String): TextView = TextView(this).apply {
+        text = label
+        textSize = 10f
+        setTextColor(Color.rgb(0, 220, 145))
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setPadding(3, 22, 3, 8)
+    }
+
+    private fun premiumButton(label: String, muted: Boolean = false, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(if (muted) Color.rgb(35, 43, 51) else Color.rgb(0, 105, 75))
+                cornerRadius = 13f
+                setStroke(1, if (muted) Color.rgb(65, 78, 88) else Color.rgb(0, 190, 125))
+            }
+            setPadding(12, 4, 12, 4)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 52
+            ).apply { setMargins(0, 4, 0, 4) }
+            layoutParams = lp
+            setOnClickListener { action() }
+        }
 
     private fun requestOverlayPermission() {
         if (Settings.canDrawOverlays(this)) {
