@@ -10,7 +10,10 @@ Android Native Kotlin foundation for AI-SLOT Floating.
 - Manual check for the latest public GitHub Release.
 - User-controlled floating overlay, started only after Android's overlay permission is granted.
 - Local WIN/LOSS session counter stored on the device.
-- Floating panel displays total manually recorded outcomes and the observed WIN ratio.
+- Android MediaProjection screen capture, started only after the user accepts Android's screen-sharing consent dialog.
+- On-device text recognition with Google ML Kit Latin text recognizer.
+- Latest recognized text is shown in the floating panel and kept in app-private preferences. Screen frames are processed in memory and are not saved as image files.
+- OCR processing is throttled to avoid running recognition on every display frame.
 
 ## Build
 
@@ -22,16 +25,20 @@ gradle assembleDebug
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Floating panel test
+## Test floating panel and OCR
 
 1. Install the debug APK.
 2. Open AI-SLOT and select **Aktifkan Izin Floating**.
 3. Enable **Display over other apps** for AI-SLOT in Android settings.
 4. Return to AI-SLOT and select **Jalankan Floating Panel**.
-5. Open another app. The panel should remain visible above it.
-6. Test **WIN +1**, **LOSS +1**, **RESET**, and **TUTUP**.
+5. Select **Mulai OCR (Izin Berbagi Layar)** and accept Android's screen capture prompt.
+6. Switch to the public game page or another permitted screen. Recognized visible text should appear in the floating panel.
+7. Stop OCR using **Hentikan OCR** or the persistent notification action.
+8. Test **WIN +1**, **LOSS +1**, **RESET**, and **TUTUP**.
 
-The current counter is manual input. It does not read or intercept the game website, inspect server data, or automatically identify game symbols. Screen capture and OCR will be developed separately and will require explicit Android user consent.
+Screen capture is user-initiated and can include anything visible on the shared screen. Do not display passwords, payment details, private messages, or other sensitive information while capture is active. OCR reads visible pixels only; it does not access game APIs, server internals, hidden data, or other users' information. OCR accuracy depends on screen quality, language, layout, and text size.
+
+The WIN/LOSS counter is still manual. OCR text is observational data and is not automatically classified as a win or loss in this stage.
 
 ## Release signing
 
@@ -41,4 +48,4 @@ The current update check detects a newer GitHub Release and displays its release
 
 ## Statistical limitations
 
-AI-SLOT reports only manually entered observations at this stage. A displayed ratio describes the recorded session; it is not a forecast. Independently generated slot-game outcomes cannot be reliably predicted from previous outcomes, and the app does not promise wins.
+AI-SLOT reports only manually entered observations and OCR text at this stage. A displayed ratio describes the recorded session; it is not a forecast. Independently generated slot-game outcomes cannot be reliably predicted from previous outcomes, and the app does not promise wins.
