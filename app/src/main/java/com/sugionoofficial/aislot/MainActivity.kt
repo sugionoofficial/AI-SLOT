@@ -30,7 +30,51 @@ class MainActivity : Activity() {
         handleUpdateIntent(intent)
     }
 
-    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        setIntent(intent)\n        handleUpdateIntent(intent)\n    }\n\n    private fun handleUpdateIntent(intent: Intent?) {\n        val installUri = intent?.getStringExtra(EXTRA_INSTALL_URI)\n        if (!installUri.isNullOrBlank()) {\n            val installIntent = Intent(Intent.ACTION_VIEW).apply {\n                setDataAndType(Uri.parse(installUri), "application/vnd.android.package-archive")\n                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)\n            }\n            try { startActivity(installIntent) } catch (_: Exception) {\n                statusView.text = "Tidak dapat membuka pemasang APK. Buka file APK dari unduhan."\n            }\n            intent?.removeExtra(EXTRA_INSTALL_URI)\n            return\n        }\n        val apkUrl = intent?.getStringExtra(EXTRA_DOWNLOAD_URL)\n        if (!apkUrl.isNullOrBlank()) {\n            downloadUpdate(apkUrl)\n            intent?.removeExtra(EXTRA_DOWNLOAD_URL)\n        }\n    }\n\n    private fun downloadUpdate(apkUrl: String) {\n        try {\n            val request = DownloadManager.Request(Uri.parse(apkUrl))\n                .setTitle("AI-SLOT update")\n                .setDescription("Mengunduh APK pembaruan...")\n                .setMimeType("application/vnd.android.package-archive")\n                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)\n                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "ai-slot-update.apk")\n            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager\n            val id = manager.enqueue(request)\n            getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()\n                .putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, id).apply()\n            statusView.text = "APK update sedang diunduh. Tunggu notifikasi unduhan selesai."\n        } catch (error: Exception) {\n            statusView.text = "Gagal memulai unduhan: ${error.message}"\n        }\n    }\n\n    override fun onResume() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateIntent(intent)
+    }
+
+    private fun handleUpdateIntent(intent: Intent?) {
+        val installUri = intent?.getStringExtra(EXTRA_INSTALL_URI)
+        if (!installUri.isNullOrBlank()) {
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(installUri), "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try { startActivity(installIntent) } catch (_: Exception) {
+                statusView.text = "Tidak dapat membuka pemasang APK. Buka file APK dari unduhan."
+            }
+            intent?.removeExtra(EXTRA_INSTALL_URI)
+            return
+        }
+        val apkUrl = intent?.getStringExtra(EXTRA_DOWNLOAD_URL)
+        if (!apkUrl.isNullOrBlank()) {
+            downloadUpdate(apkUrl)
+            intent?.removeExtra(EXTRA_DOWNLOAD_URL)
+        }
+    }
+
+    private fun downloadUpdate(apkUrl: String) {
+        try {
+            val request = DownloadManager.Request(Uri.parse(apkUrl))
+                .setTitle("AI-SLOT update")
+                .setDescription("Mengunduh APK pembaruan...")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "ai-slot-update.apk")
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val id = manager.enqueue(request)
+            getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()
+                .putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, id).apply()
+            statusView.text = "APK update sedang diunduh. Tunggu notifikasi unduhan selesai."
+        } catch (error: Exception) {
+            statusView.text = "Gagal memulai unduhan: ${error.message}"
+        }
+    }
+
+    override fun onResume() {
         super.onResume()
         if (::overlayStatusView.isInitialized) {
             overlayStatusView.text = if (Settings.canDrawOverlays(this)) {
@@ -97,7 +141,8 @@ class MainActivity : Activity() {
         })
 
         statusView = TextView(this).apply {
-            text = "Versi ${BuildConfig.VERSION_NAME}\nStatus: floating dan OCR lokal siap diuji."
+            text = "Versi ${BuildConfig.VERSION_NAME}
+Status: floating dan OCR lokal siap diuji."
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 18)
@@ -205,7 +250,8 @@ class MainActivity : Activity() {
                 val newer = compareVersions(latest, current) > 0
                 runOnUiThread {
                     statusView.text = if (newer) {
-                        "Versi baru tersedia: $latest\n$url"
+                        "Versi baru tersedia: $latest
+$url"
                     } else {
                         "Aplikasi sudah terbaru ($latest)."
                     }
