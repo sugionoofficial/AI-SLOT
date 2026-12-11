@@ -2,6 +2,7 @@ package com.sugionoofficial.aislot
 
 import android.app.Activity
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -76,9 +77,22 @@ class MainActivity : Activity() {
                 statusView.text = "Floating panel dihentikan."
             }
         })
+        root.addView(Button(this).apply {
+            text = "3. Mulai OCR (Izin Berbagi Layar)"
+            setOnClickListener { requestScreenCapture() }
+        })
+        root.addView(Button(this).apply {
+            text = "Hentikan OCR"
+            setOnClickListener {
+                val stopIntent = Intent(this@MainActivity, ScreenCaptureService::class.java)
+                    .setAction(ScreenCaptureService.ACTION_STOP)
+                startService(stopIntent)
+                statusView.text = "Perintah menghentikan OCR telah dikirim."
+            }
+        })
 
         statusView = TextView(this).apply {
-            text = "Versi ${BuildConfig.VERSION_NAME}\nStatus: fondasi floating siap diuji."
+            text = "Versi ${BuildConfig.VERSION_NAME}\nStatus: floating dan OCR lokal siap diuji."
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 18)
@@ -91,7 +105,7 @@ class MainActivity : Activity() {
         })
 
         root.addView(TextView(this).apply {
-            text = "Panel saat ini mencatat WIN/LOSS secara manual di perangkat. Data belum dibaca otomatis dari situs game. Rasio statistik bukan prediksi atau jaminan hasil putaran berikutnya."
+            text = "OCR hanya berjalan setelah persetujuan berbagi layar dari Android. Teks yang dikenali diproses di perangkat dan tidak menjamin prediksi hasil game."
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, 22, 0, 0)
@@ -129,6 +143,31 @@ class MainActivity : Activity() {
             startService(serviceIntent)
         }
         statusView.text = "Perintah menjalankan floating panel telah dikirim."
+    }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+    }
+
+    @Deprecated("Use the Android screen-capture consent flow; this callback supports the current minSdk.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+        if (resultCode != RESULT_OK || data == null) {
+            statusView.text = "Izin berbagi layar dibatalkan. OCR tidak dijalankan."
+            return
+        }
+        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+        statusView.text = "Persetujuan diterima. Memulai OCR lokal..."
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -185,5 +224,9 @@ class MainActivity : Activity() {
             if (x != y) return x.compareTo(y)
         }
         return 0
+    }
+
+    companion object {
+        private const val REQUEST_SCREEN_CAPTURE = 4103
     }
 }
