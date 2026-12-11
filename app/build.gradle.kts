@@ -8,6 +8,11 @@ val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
 android {
     namespace = "com.sugionoofficial.aislot"
     compileSdk = 35
+
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.sugionoofficial.aislot"
         minSdk = 26
@@ -15,6 +20,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+
     signingConfigs {
         if (!releaseStoreFile.isNullOrBlank()) {
             create("release") {
@@ -25,12 +31,22 @@ android {
             }
         }
     }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (!releaseStoreFile.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
+            if (!releaseStoreFile.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 }
