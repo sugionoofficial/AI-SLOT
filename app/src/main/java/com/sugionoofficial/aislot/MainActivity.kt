@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         })
 
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            setFillViewport(true)
             setBackgroundColor(Color.rgb(10, 14, 19))
             addView(page)
         }
