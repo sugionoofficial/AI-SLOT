@@ -59,7 +59,7 @@ class ScreenCaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
 
-        if (resultCode != RESULT_OK || resultData == null) {
+        if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
             saveStatus("Izin screen capture tidak tersedia.")
             stopSelf()
             return START_NOT_STICKY
