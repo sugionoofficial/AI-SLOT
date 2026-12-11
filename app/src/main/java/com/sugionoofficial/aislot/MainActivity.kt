@@ -1,11 +1,14 @@
 package com.sugionoofficial.aislot
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -23,9 +26,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildScreen()
         requestNotificationPermissionIfNeeded()
+        UpdateScheduler.schedule(this)
+        handleUpdateIntent(intent)
     }
 
-    override fun onResume() {
+    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        setIntent(intent)\n        handleUpdateIntent(intent)\n    }\n\n    private fun handleUpdateIntent(intent: Intent?) {\n        val installUri = intent?.getStringExtra(EXTRA_INSTALL_URI)\n        if (!installUri.isNullOrBlank()) {\n            val installIntent = Intent(Intent.ACTION_VIEW).apply {\n                setDataAndType(Uri.parse(installUri), "application/vnd.android.package-archive")\n                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)\n            }\n            try { startActivity(installIntent) } catch (_: Exception) {\n                statusView.text = "Tidak dapat membuka pemasang APK. Buka file APK dari unduhan."\n            }\n            intent.removeExtra(EXTRA_INSTALL_URI)\n            return\n        }\n        val apkUrl = intent?.getStringExtra(EXTRA_DOWNLOAD_URL)\n        if (!apkUrl.isNullOrBlank()) {\n            downloadUpdate(apkUrl)\n            intent.removeExtra(EXTRA_DOWNLOAD_URL)\n        }\n    }\n\n    private fun downloadUpdate(apkUrl: String) {\n        try {\n            val request = DownloadManager.Request(Uri.parse(apkUrl))\n                .setTitle("AI-SLOT update")\n                .setDescription("Mengunduh APK pembaruan...")\n                .setMimeType("application/vnd.android.package-archive")\n                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)\n                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "ai-slot-update.apk")\n            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager\n            val id = manager.enqueue(request)\n            getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()\n                .putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, id).apply()\n            statusView.text = "APK update sedang diunduh. Tunggu notifikasi unduhan selesai."\n        } catch (error: Exception) {\n            statusView.text = "Gagal memulai unduhan: ${error.message}"\n        }\n    }\n\n    override fun onResume() {
         super.onResume()
         if (::overlayStatusView.isInitialized) {
             overlayStatusView.text = if (Settings.canDrawOverlays(this)) {
