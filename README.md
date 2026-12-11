@@ -7,7 +7,9 @@ Android Native Kotlin foundation for AI-SLOT Floating.
 - Android application ID: `com.sugionoofficial.aislot`.
 - Initial version: `1.0.0`.
 - GitHub Actions builds a debug APK on pushes and pull requests.
-- Manual check for the latest public GitHub Release.
+- Automatic GitHub Release checks on app launch and every 12 hours when network is available.
+- Update notification with one-tap APK download, followed by a separate Android installation confirmation.
+- Download-complete notification that opens the Android package installer.
 - User-controlled floating overlay, started only after Android's overlay permission is granted.
 - Local WIN/LOSS session counter stored on the device.
 - Android MediaProjection screen capture, started only after the user accepts Android's screen-sharing consent dialog.
@@ -44,7 +46,9 @@ The WIN/LOSS counter is still manual. OCR text is observational data and is not 
 
 All installable updates must keep the same application ID and signing key. Never commit the keystore or passwords. Before publishing signed releases, configure GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Keep a secure offline backup of the keystore; losing it prevents in-place updates.
 
-The current update check detects a newer GitHub Release and displays its release page. Automatic download/installation is not implemented. Android requires user confirmation to install an APK.
+The update worker checks the latest non-draft, non-prerelease GitHub Release. It notifies only when the release version is newer than the installed app and the release contains an APK asset. Tapping the update notification downloads that APK; when complete, a second notification opens Android's package installer. Android still requires the user to approve installation.
+
+To publish a release, create a version tag such as `v1.0.1`. The `.github/workflows/publish-release.yml` workflow builds and attaches a signed APK. Configure the four signing secrets listed above first. Do not publish an APK with a different signing key from the installed production APK.
 
 ## Statistical limitations
 
