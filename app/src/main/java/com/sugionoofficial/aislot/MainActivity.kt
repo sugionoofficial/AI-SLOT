@@ -17,7 +17,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(32, 40, 32, 40) }
         root.addView(TextView(this).apply { text = "AI-SLOT"; textSize = 30f; gravity = Gravity.CENTER })
         root.addView(TextView(this).apply { text = "FLOATING GAME OBSERVER"; textSize = 14f; gravity = Gravity.CENTER; setPadding(0, 8, 0, 28) })
-        statusView = TextView(this).apply { text = "Versi 1.0.0\\nStatus: fondasi aplikasi siap."; textSize = 16f; gravity = Gravity.CENTER; setPadding(0, 12, 0, 24) }
+        statusView = TextView(this).apply { text = "Versi 1.0.0\nStatus: fondasi aplikasi siap."; textSize = 16f; gravity = Gravity.CENTER; setPadding(0, 12, 0, 24) }
         root.addView(statusView)
         root.addView(Button(this).apply { text = "Periksa Pembaruan"; setOnClickListener { checkForUpdate() } })
         root.addView(TextView(this).apply { text = "Analisis hanya berdasarkan informasi yang terlihat dan diizinkan pengguna. Statistik bukan jaminan hasil putaran berikutnya."; textSize = 12f; gravity = Gravity.CENTER; setPadding(0, 24, 0, 0) })
@@ -38,7 +38,7 @@ class MainActivity : Activity() {
                 val current = BuildConfig.VERSION_NAME
                 val url = release.optString("html_url")
                 val newer = compareVersions(latest, current) > 0
-                runOnUiThread { statusView.text = if (newer) "Versi baru tersedia: " + latest + "\\n" + url else "Aplikasi sudah terbaru (" + latest + ")." }
+                runOnUiThread { statusView.text = if (newer) "Versi baru tersedia: " + latest + "\n" + url else "Aplikasi sudah terbaru (" + latest + ")." }
             } catch (error: Exception) {
                 runOnUiThread { statusView.text = "Pemeriksaan gagal: " + (error.message ?: "kesalahan jaringan") }
             } finally { connection?.disconnect() }
