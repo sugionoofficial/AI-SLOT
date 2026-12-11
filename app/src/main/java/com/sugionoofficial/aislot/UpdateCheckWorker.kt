@@ -60,6 +60,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
                 }
             }
             if (downloadUrl.isBlank()) return Result.success()
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return Result.success()
             val prefs = applicationContext.getSharedPreferences("ai_slot_updates", Context.MODE_PRIVATE)
             if (prefs.getString("last_notified_tag", "") == latest) return Result.success()
             showUpdateNotification(latest, downloadUrl)
