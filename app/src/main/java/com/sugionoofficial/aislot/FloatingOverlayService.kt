@@ -279,7 +279,8 @@ class FloatingOverlayService : Service() {
         val ocrStatus = preferences.getString(ScreenCaptureService.KEY_OCR_STATUS, "OCR belum dijalankan") ?: "OCR belum dijalankan"
         val ocrText = preferences.getString(ScreenCaptureService.KEY_OCR_TEXT, "").orEmpty()
         val visibleText = if (ocrText.isBlank()) "Belum ada teks terbaca" else ocrText.take(180)
-        val rateText = java.lang.String.format(java.util.Locale.US, "%.1f", rate)\n        summaryView.text = "CATATAN SESI  •  MANUAL\nWIN  $wins     LOSS  $losses\nTOTAL  $total     RASIO  $rateText%\n\n$ocrStatus\nTeks layar: $visibleText"
+        val rateText = String.format(java.util.Locale.US, "%.1f", rate)
+        summaryView.text = "CATATAN SESI  •  MANUAL\nWIN  $wins     LOSS  $losses\nTOTAL  $total     RASIO  $rateText%\n\n$ocrStatus\nTeks layar: $visibleText"
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
