@@ -31,6 +31,8 @@ class FloatingOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: LinearLayout? = null
     private lateinit var summaryView: TextView
+    private var minimizeButton: Button? = null
+    private var headerTitle: TextView? = null
     private lateinit var bodyView: LinearLayout
     private lateinit var params: WindowManager.LayoutParams
     private val preferences by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -120,10 +122,18 @@ class FloatingOverlayService : Service() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(dp(2), dp(8), dp(2), dp(8))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        header.addView(title, LinearLayout.LayoutParams(0, dp(38), 1f))
-        header.addView(actionButton("—", Color.rgb(45, 58, 65)) { setMinimized(true) },
-            LinearLayout.LayoutParams(dp(42), dp(36)))
+        headerTitle = title
+        header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        val toggle = actionButton("—", Color.rgb(45, 58, 65)) { setMinimized(!minimized) }.apply {
+            minWidth = dp(48)
+            minHeight = dp(40)
+            isClickable = true
+        }
+        minimizeButton = toggle
+        header.addView(toggle, LinearLayout.LayoutParams(dp(48), dp(40)))
         panel.addView(header)
         installDrag(title)
 
@@ -189,13 +199,20 @@ class FloatingOverlayService : Service() {
     }
 
     private fun setMinimized(value: Boolean) {
+        if (minimized == value) return
         minimized = value
         bodyView.visibility = if (value) View.GONE else View.VISIBLE
-        val header = overlayView?.getChildAt(0) as? LinearLayout ?: return
-        val toggle = header.getChildAt(1) as? Button ?: return
-        toggle.text = if (value) "＋" else "—"
+        minimizeButton?.text = if (value) "＋" else "—"
+        headerTitle?.text = if (value) "AI-SLOT" else "AI-SLOT  /  FLOATING"
         params.width = if (value) dp(158) else preferences.getInt(KEY_WIDTH, dp(286))
-        windowManager?.updateViewLayout(overlayView, params)
+        overlayView?.let { view ->
+            view.requestLayout()
+            try {
+                windowManager?.updateViewLayout(view, params)
+            } catch (_: Exception) {
+                // Keep the floating service alive if Android temporarily rejects a layout update.
+            }
+        }
     }
 
     private fun installDrag(handle: View) {
@@ -288,6 +305,8 @@ class FloatingOverlayService : Service() {
     override fun onDestroy() {
         overlayView?.let { try { windowManager?.removeView(it) } catch (_: Exception) {} }
         overlayView = null
+        minimizeButton = null
+        headerTitle = null
         if (receiverRegistered) {
             try { unregisterReceiver(ocrReceiver) } catch (_: Exception) {}
             receiverRegistered = false
