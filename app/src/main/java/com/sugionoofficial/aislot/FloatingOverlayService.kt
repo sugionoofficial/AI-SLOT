@@ -3,6 +3,7 @@ package com.sugionoofficial.aislot
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlertDialog
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -21,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -34,6 +36,8 @@ class FloatingOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: LinearLayout? = null
     private lateinit var summaryView: TextView
+    private lateinit var profileButton: Button
+    private var activeGameId: String = DEFAULT_GAME_ID
     private var minimizeButton: Button? = null
     private var headerTitle: TextView? = null
     private lateinit var bodyView: LinearLayout
@@ -81,6 +85,7 @@ class FloatingOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        activeGameId = preferences.getString(KEY_ACTIVE_GAME, DEFAULT_GAME_ID) ?: DEFAULT_GAME_ID
         if (overlayView == null) showOverlay()
         refreshSummary()
         return START_STICKY
@@ -149,6 +154,9 @@ class FloatingOverlayService : Service() {
         installDrag(title)
 
         bodyView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        profileButton = actionButton("GAME: DEFAULT", Color.rgb(31, 75, 67)) { showGameProfiles() }
+        bodyView.addView(profileButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(5) })
+
         summaryView = TextView(this).apply {
             setTextColor(Color.rgb(235, 242, 246))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -342,28 +350,28 @@ class FloatingOverlayService : Service() {
     }
 
     private fun addResult(outcome: String, source: String) {
-        val wins = preferences.getInt(KEY_WINS, 0) + if (outcome == "WIN") 1 else 0
-        val losses = preferences.getInt(KEY_LOSSES, 0) + if (outcome == "LOSS") 1 else 0
+        val wins = preferences.getInt(profileKey(KEY_WINS), 0) + if (outcome == "WIN") 1 else 0
+        val losses = preferences.getInt(profileKey(KEY_LOSSES), 0) + if (outcome == "LOSS") 1 else 0
         val history = readHistory()
         history.put(JSONObject().apply {
-            put("gameId", DEFAULT_GAME_ID)
+            put("gameId", activeGameId)
             put("outcome", outcome)
             put("timestampMillis", System.currentTimeMillis())
             put("source", source)
         })
         while (history.length() > MAX_HISTORY) history.remove(0)
         preferences.edit()
-            .putInt(KEY_WINS, wins)
-            .putInt(KEY_LOSSES, losses)
-            .putString(KEY_HISTORY, history.toString())
-            .putString(KEY_LAST_DETECTION, "$outcome • $source")
+            .putInt(profileKey(KEY_WINS), wins)
+            .putInt(profileKey(KEY_LOSSES), losses)
+            .putString(profileKey(KEY_HISTORY), history.toString())
+            .putString(profileKey(KEY_LAST_DETECTION), "$outcome • $source")
             .apply()
         refreshSummary()
     }
 
     private fun readHistory(): JSONArray {
         return try {
-            JSONArray(preferences.getString(KEY_HISTORY, "[]") ?: "[]")
+            JSONArray(preferences.getString(profileKey(KEY_HISTORY), "[]") ?: "[]")
         } catch (_: Exception) {
             JSONArray()
         }
@@ -371,10 +379,10 @@ class FloatingOverlayService : Service() {
 
     private fun resetResults() {
         preferences.edit()
-            .putInt(KEY_WINS, 0)
-            .putInt(KEY_LOSSES, 0)
-            .putString(KEY_HISTORY, "[]")
-            .remove(KEY_LAST_DETECTION)
+            .putInt(profileKey(KEY_WINS), 0)
+            .putInt(profileKey(KEY_LOSSES), 0)
+            .putString(profileKey(KEY_HISTORY), "[]")
+            .remove(profileKey(KEY_LAST_DETECTION))
             .apply()
         candidateOutcome = null
         candidateFrames = 0
@@ -385,8 +393,8 @@ class FloatingOverlayService : Service() {
 
     private fun refreshSummary() {
         if (!::summaryView.isInitialized) return
-        val wins = preferences.getInt(KEY_WINS, 0)
-        val losses = preferences.getInt(KEY_LOSSES, 0)
+        val wins = preferences.getInt(profileKey(KEY_WINS), 0)
+        val losses = preferences.getInt(profileKey(KEY_LOSSES), 0)
         val total = wins + losses
         val rate = if (total == 0) 0.0 else wins * 100.0 / total
         val ocrStatus = preferences.getString(ScreenCaptureService.KEY_OCR_STATUS, "OCR belum dijalankan") ?: "OCR belum dijalankan"
@@ -404,14 +412,91 @@ class FloatingOverlayService : Service() {
                 )
             )
         }
-        val report = UniversalIntelligenceEngine.analyze(DEFAULT_GAME_ID, observations)
+        val report = UniversalIntelligenceEngine.analyze(activeGameId, observations.filter { it.gameId == activeGameId })
         val forecastText = report.forecastPercentages?.entries
             ?.sortedByDescending { it.value }
             ?.joinToString("  ") { "${it.key} ${String.format(java.util.Locale.US, "%.1f", it.value)}%" }
             ?: "Belum tersedia • ${report.status}"
-        val lastDetection = preferences.getString(KEY_LAST_DETECTION, "Belum ada") ?: "Belum ada"
+        val lastDetection = preferences.getString(profileKey(KEY_LAST_DETECTION), "Belum ada") ?: "Belum ada"
+        profileButton.text = "GAME: ${getActiveGameName().uppercase(java.util.Locale.ROOT)}  ▾"
         val rateText = String.format(java.util.Locale.US, "%.1f", rate)
-        summaryView.text = "GAME PROFILE: DEFAULT (ubah profil saat ganti game)\nWIN $wins    LOSS $losses    TOTAL $total\nRASIO WIN $rateText%\nAUTO DETECT: $lastDetection\n\nPREDICTION ENGINE\nData: ${report.sampleCount} • Entropi: ${String.format(java.util.Locale.US, "%.2f", report.entropyBits)} bit\n$forecastText\nValidasi: ${report.explanation}\n\n$ocrStatus\nTeks: $visibleText"
+        summaryView.text = "GAME PROFILE: ${getActiveGameName()}\nWIN $wins    LOSS $losses    TOTAL $total\nRASIO WIN $rateText%\nAUTO DETECT: $lastDetection\n\nPREDICTION ENGINE\nData: ${report.sampleCount} • Entropi: ${String.format(java.util.Locale.US, "%.2f", report.entropyBits)} bit\n$forecastText\nValidasi: ${report.explanation}\n\n$ocrStatus\nTeks: $visibleText"
+    }
+
+
+    private fun profileKey(base: String): String =
+        if (activeGameId == DEFAULT_GAME_ID) base else "${base}_${activeGameId}"
+
+    private fun readProfiles(): JSONArray {
+        val raw = preferences.getString(KEY_GAME_PROFILES, null)
+        if (raw.isNullOrBlank()) {
+            return JSONArray().put(JSONObject().put("id", DEFAULT_GAME_ID).put("name", "DEFAULT"))
+        }
+        return try { JSONArray(raw) } catch (_: Exception) {
+            JSONArray().put(JSONObject().put("id", DEFAULT_GAME_ID).put("name", "DEFAULT"))
+        }
+    }
+
+    private fun getActiveGameName(): String {
+        val profiles = readProfiles()
+        for (i in 0 until profiles.length()) {
+            val item = profiles.optJSONObject(i) ?: continue
+            if (item.optString("id") == activeGameId) return item.optString("name", "DEFAULT")
+        }
+        return "DEFAULT"
+    }
+
+    private fun showGameProfiles() {
+        val profiles = readProfiles()
+        val labels = ArrayList<String>()
+        val ids = ArrayList<String>()
+        for (i in 0 until profiles.length()) {
+            val item = profiles.optJSONObject(i) ?: continue
+            ids.add(item.optString("id"))
+            labels.add(item.optString("name", "GAME"))
+        }
+        labels.add("+ TAMBAH PROFIL GAME")
+        AlertDialog.Builder(this)
+            .setTitle("PILIH PROFIL GAME")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == ids.size) promptNewGameProfile()
+                else if (which in ids.indices) switchGameProfile(ids[which])
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
+    private fun promptNewGameProfile() {
+        val input = EditText(this).apply {
+            hint = "Nama game (contoh: Mahjong Ways)"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("PROFIL GAME BARU")
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                val name = input.text.toString().trim().take(32)
+                if (name.isBlank()) return@setPositiveButton
+                val id = name.lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                    .take(24).ifBlank { "game" } + "-" + System.currentTimeMillis().toString().takeLast(6)
+                val profiles = readProfiles()
+                profiles.put(JSONObject().put("id", id).put("name", name))
+                preferences.edit().putString(KEY_GAME_PROFILES, profiles.toString()).apply()
+                switchGameProfile(id)
+            }
+            .show()
+    }
+
+    private fun switchGameProfile(gameId: String) {
+        activeGameId = gameId
+        preferences.edit().putString(KEY_ACTIVE_GAME, gameId).apply()
+        candidateOutcome = null
+        candidateFrames = 0
+        neutralFrames = 0
+        eventLatched = false
+        refreshSummary()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -446,6 +531,8 @@ class FloatingOverlayService : Service() {
         private const val KEY_OPACITY = "overlay_opacity"
         private const val KEY_HISTORY = "result_history"
         private const val KEY_LAST_DETECTION = "last_detection"
+        private const val KEY_GAME_PROFILES = "game_profiles"
+        private const val KEY_ACTIVE_GAME = "active_game_profile"
         private const val KEY_LAST_OCR_TIME = "last_processed_ocr_time"
         private const val DEFAULT_GAME_ID = "game-default"
         private const val MAX_HISTORY = 5000
