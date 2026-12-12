@@ -324,8 +324,20 @@ class FloatingOverlayService : Service() {
             .trim()
         if (text.isBlank()) return null
 
+        // Koreksi salah-baca OCR yang umum pada huruf/angka di layar game.
+        val tokens = text.split(Regex("\\s+")).map { token ->
+            when (token) {
+                "W1N", "WLN", "W|N" -> "WIN"
+                "L0SE", "LO5E", "L05E", "L OSE" -> "LOSE"
+                "L0SS", "LO5S", "L05S" -> "LOSS"
+                "L0ST", "LO5T", "L05T" -> "LOST"
+                else -> token
+            }
+        }
+        val normalized = tokens.joinToString(" ")
         val lossPatterns = listOf(
             Regex("\\bYOU LOSE\\b"), Regex("\\bYOU LOST\\b"),
+            Regex("\\bLOSE\\b"), Regex("\\bLOSS\\b"), Regex("\\bLOST\\b"),
             Regex("\\bGAME OVER\\b"), Regex("\\bTRY AGAIN\\b"),
             Regex("\\bBETTER LUCK NEXT TIME\\b"), Regex("\\bDEFEAT\\b"),
             Regex("\\bANDA KALAH\\b"), Regex("\\bKALAH\\b"),
@@ -333,13 +345,13 @@ class FloatingOverlayService : Service() {
         )
         val winPatterns = listOf(
             Regex("\\bYOU WIN\\b"), Regex("\\bYOU WON\\b"),
-            Regex("\\bBIG WIN\\b"), Regex("\\bMEGA WIN\\b"),
-            Regex("\\bJACKPOT\\b"), Regex("\\bWINNER\\b"),
+            Regex("\\bWIN\\b"), Regex("\\bBIG WIN\\b"), Regex("\\bMEGA WIN\\b"),
+            Regex("\\bWINNER\\b"), Regex("\\bJACKPOT\\b"),
             Regex("\\bVICTORY\\b"), Regex("\\bANDA MENANG\\b"),
             Regex("\\bKEMENANGAN\\b"), Regex("\\bMENANG\\b")
         )
-        val hasLoss = lossPatterns.any { it.containsMatchIn(text) }
-        val hasWin = winPatterns.any { it.containsMatchIn(text) }
+        val hasLoss = lossPatterns.any { it.containsMatchIn(normalized) }
+        val hasWin = winPatterns.any { it.containsMatchIn(normalized) }
         return when {
             hasLoss && !hasWin -> "LOSS"
             hasWin && !hasLoss -> "WIN"
