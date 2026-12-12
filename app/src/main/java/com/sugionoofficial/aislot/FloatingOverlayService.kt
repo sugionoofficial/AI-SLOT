@@ -456,14 +456,16 @@ class FloatingOverlayService : Service() {
             labels.add(item.optString("name", "GAME"))
         }
         labels.add("+ TAMBAH PROFIL GAME")
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("PILIH PROFIL GAME")
             .setItems(labels.toTypedArray()) { _, which ->
                 if (which == ids.size) promptNewGameProfile()
                 else if (which in ids.indices) switchGameProfile(ids[which])
             }
             .setNegativeButton("TUTUP", null)
-            .show()
+            .create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
     }
 
     private fun promptNewGameProfile() {
@@ -471,7 +473,7 @@ class FloatingOverlayService : Service() {
             hint = "Nama game (contoh: Mahjong Ways)"
             setSingleLine(true)
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("PROFIL GAME BARU")
             .setView(input)
             .setNegativeButton("BATAL", null)
@@ -486,7 +488,9 @@ class FloatingOverlayService : Service() {
                 preferences.edit().putString(KEY_GAME_PROFILES, profiles.toString()).apply()
                 switchGameProfile(id)
             }
-            .show()
+            .create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
     }
 
     private fun switchGameProfile(gameId: String) {
