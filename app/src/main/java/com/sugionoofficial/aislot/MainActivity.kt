@@ -25,6 +25,7 @@ import java.net.URL
 class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var overlayStatusView: TextView
+    private lateinit var updateButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,6 +161,13 @@ class MainActivity : Activity() {
             setPadding(8, 15, 8, 15)
         }
         page.addView(statusView)
+        updateButton = premiumButton("DOWNLOAD & INSTALL UPDATE") {
+            val url = updateButton.tag as? String
+            if (!url.isNullOrBlank()) downloadUpdate(url)
+        }.apply {
+            visibility = View.GONE
+        }
+        page.addView(updateButton)
         page.addView(premiumButton("PERIKSA PEMBARUAN") { checkForUpdate() })
 
         page.addView(TextView(this).apply {
@@ -272,6 +280,8 @@ class MainActivity : Activity() {
 
     private fun checkForUpdate() {
         statusView.text = "Memeriksa versi terbaru..."
+        updateButton.visibility = View.GONE
+        updateButton.tag = null
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -288,13 +298,30 @@ class MainActivity : Activity() {
                 val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 val latest = release.optString("tag_name", "").removePrefix("v")
                 val current = BuildConfig.VERSION_NAME
-                val url = release.optString("html_url")
                 val newer = compareVersions(latest, current) > 0
+                val assets = release.optJSONArray("assets")
+                var apkUrl = ""
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = asset.optString("browser_download_url")
+                            break
+                        }
+                    }
+                }
                 runOnUiThread {
-                    statusView.text = if (newer) {
-                        "Versi baru tersedia: $latest\n$url"
+                    if (newer && apkUrl.isNotBlank()) {
+                        statusView.text = "Versi baru tersedia: $latest"
+                        updateButton.tag = apkUrl
+                        updateButton.text = "DOWNLOAD & INSTALL v$latest"
+                        updateButton.visibility = View.VISIBLE
+                    } else if (newer) {
+                        statusView.text = "Versi $latest tersedia, tetapi file APK belum ditemukan pada rilis."
+                        updateButton.visibility = View.GONE
                     } else {
-                        "Aplikasi sudah terbaru ($latest)."
+                        statusView.text = "Aplikasi sudah terbaru ($current)."
+                        updateButton.visibility = View.GONE
                     }
                 }
             } catch (error: Exception) {
