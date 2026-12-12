@@ -185,7 +185,7 @@ class MainActivity : Activity() {
             var actual = ""
             try {
                 val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                manager.openDownloadedFile(activeDownloadId).use { input ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(activeDownloadId)).use { input ->
                     val digest = java.security.MessageDigest.getInstance("SHA-256")
                     val buffer = ByteArray(65536)
                     while (true) {
