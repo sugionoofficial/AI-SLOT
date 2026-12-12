@@ -52,18 +52,20 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
             if (compareVersions(latest, BuildConfig.VERSION_NAME) <= 0) return Result.success()
             val apk = release.optJSONArray("assets") ?: return Result.success()
             var downloadUrl = ""
+            var checksumUrl = ""
             for (i in 0 until apk.length()) {
                 val asset = apk.optJSONObject(i) ?: continue
-                if (asset.optString("name").endsWith(".apk", true)) {
-                    downloadUrl = asset.optString("browser_download_url")
-                    break
-                }
+                val assetName = asset.optString("name")
+                if (assetName.equals("app-release.apk", true)) downloadUrl = asset.optString("browser_download_url")
+                if (assetName.equals("app-release.apk.sha256", true)) checksumUrl = asset.optString("browser_download_url")
             }
-            if (downloadUrl.isBlank()) return Result.success()
+            if (downloadUrl.isBlank() || checksumUrl.isBlank()) return Result.success()
+            val expectedSha256 = fetchSha256(checksumUrl)
+            if (!expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) return Result.retry()
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return Result.success()
             val prefs = applicationContext.getSharedPreferences("ai_slot_updates", Context.MODE_PRIVATE)
             if (prefs.getString("last_notified_tag", "") == latest) return Result.success()
-            showUpdateNotification(latest, downloadUrl)
+            showUpdateNotification(latest, downloadUrl, expectedSha256)
             prefs.edit().putString("last_notified_tag", latest).apply()
             Result.success()
         } catch (_: Exception) {
@@ -73,7 +75,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
         }
     }
 
-    private fun showUpdateNotification(version: String, apkUrl: String) {
+    private fun showUpdateNotification(version: String, apkUrl: String, expectedSha256: String) {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Pembaruan AI-SLOT", NotificationManager.IMPORTANCE_HIGH))
@@ -81,6 +83,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_DOWNLOAD_URL, apkUrl)
+            putExtra(MainActivity.EXTRA_SHA256, expectedSha256)
         }
         val pending = PendingIntent.getActivity(applicationContext, version.hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -96,6 +99,17 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
         manager.notify(NOTIFICATION_ID, notification)
     }
 
+    private fun fetchSha256(checksumUrl: String): String {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(checksumUrl).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            if (conn.responseCode != 200) return ""
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            Regex("[a-fA-F0-9]{64}").find(body)?.value?.lowercase() ?: ""
+        } catch (_: Exception) { "" } finally { conn?.disconnect() }
+    }
     private fun compareVersions(first: String, second: String): Int {
         val a = first.split(".").map { it.toIntOrNull() ?: 0 }
         val b = second.split(".").map { it.toIntOrNull() ?: 0 }
