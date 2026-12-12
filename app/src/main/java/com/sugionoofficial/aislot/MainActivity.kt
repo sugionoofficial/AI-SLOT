@@ -81,6 +81,7 @@ class MainActivity : Activity() {
         try {
             val prefs = getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE)
             val savedId = prefs.getLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, -1L)
+            val savedHash = prefs.getString(DownloadCompleteReceiver.KEY_EXPECTED_SHA256, "") ?: ""
             if (savedId > 0L) {
                 val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 manager.query(DownloadManager.Query().setFilterById(savedId)).use { cursor ->
@@ -93,9 +94,9 @@ class MainActivity : Activity() {
                             scheduleDownloadPoll()
                             return
                         }
-                        if (state == DownloadManager.STATUS_SUCCESSFUL) {
+                        if (state == DownloadManager.STATUS_SUCCESSFUL && savedHash.equals(expectedSha256, true)) {
                             activeDownloadId = savedId
-                            showInstallReady()
+                            verifyDownloadedApk()
                             return
                         }
                     }
@@ -110,7 +111,7 @@ class MainActivity : Activity() {
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "ai-slot-update.apk")
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             activeDownloadId = manager.enqueue(request)
-            prefs.edit().putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, activeDownloadId).apply()
+            prefs.edit().putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, activeDownloadId).putString(DownloadCompleteReceiver.KEY_EXPECTED_SHA256, expectedSha256.lowercase()).apply()
             installReady = false
             installButton.visibility = View.GONE
             updateButton.isEnabled = false
@@ -159,7 +160,7 @@ class MainActivity : Activity() {
                     }
                     downloadHandler.postDelayed(downloadPoll, 700)
                 }
-                DownloadManager.STATUS_SUCCESSFUL -> showInstallReady()
+                DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedApk()
                 DownloadManager.STATUS_FAILED -> {
                     val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
                     downloadHandler.removeCallbacks(downloadPoll)
