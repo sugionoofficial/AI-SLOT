@@ -327,14 +327,16 @@ class FloatingOverlayService : Service() {
         val lossPatterns = listOf(
             Regex("\\bYOU LOSE\\b"), Regex("\\bYOU LOST\\b"),
             Regex("\\bGAME OVER\\b"), Regex("\\bTRY AGAIN\\b"),
-            Regex("\\bBETTER LUCK NEXT TIME\\b"), Regex("\\bLOSE\\b"),
-            Regex("\\bLOSS\\b"), Regex("\\bDEFEAT\\b")
+            Regex("\\bBETTER LUCK NEXT TIME\\b"), Regex("\\bDEFEAT\\b"),
+            Regex("\\bANDA KALAH\\b"), Regex("\\bKALAH\\b"),
+            Regex("\\bPERMAINAN BERAKHIR\\b"), Regex("\\bKEMBALI COBA\\b")
         )
         val winPatterns = listOf(
             Regex("\\bYOU WIN\\b"), Regex("\\bYOU WON\\b"),
             Regex("\\bBIG WIN\\b"), Regex("\\bMEGA WIN\\b"),
             Regex("\\bJACKPOT\\b"), Regex("\\bWINNER\\b"),
-            Regex("\\bVICTORY\\b"), Regex("\\bWIN\\b")
+            Regex("\\bVICTORY\\b"), Regex("\\bANDA MENANG\\b"),
+            Regex("\\bKEMENANGAN\\b"), Regex("\\bMENANG\\b")
         )
         val hasLoss = lossPatterns.any { it.containsMatchIn(text) }
         val hasWin = winPatterns.any { it.containsMatchIn(text) }
