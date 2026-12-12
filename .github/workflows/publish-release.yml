@@ -34,11 +34,15 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           gradle assembleRelease -PappVersionName="$VERSION" -PappVersionCode="$GITHUB_RUN_NUMBER"
-      - name: Publish GitHub Release with APK
+      - name: Generate APK SHA-256 checksum
+        run: |
+          cd app/build/outputs/apk/release
+          sha256sum app-release.apk > app-release.apk.sha256
+      - name: Publish GitHub Release with APK and checksum
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/app-release.apk \
+          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-release.apk.sha256 \
             --title "AI-SLOT $VERSION" \
             --notes "Pembaruan AI-SLOT versi $VERSION. Unduh APK pada aset rilis ini."
