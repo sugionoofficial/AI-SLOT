@@ -34,6 +34,12 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           gradle assembleRelease -PappVersionName="$VERSION" -PappVersionCode="$GITHUB_RUN_NUMBER"
+      - name: Verify APK signing certificate
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
       - name: Generate APK SHA-256 checksum
         run: |
           cd app/build/outputs/apk/release
