@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [main, feature/android-foundation]
+    branches: [main, feature/android-foundation, feature/premium-floating-ui]
   pull_request:
     branches: [main]
   workflow_dispatch:
