@@ -70,12 +70,14 @@ class MainActivity : Activity() {
         }
         val apkUrl = intent?.getStringExtra(EXTRA_DOWNLOAD_URL)
         if (!apkUrl.isNullOrBlank()) {
-            downloadUpdate(apkUrl)
-            intent?.removeExtra(EXTRA_DOWNLOAD_URL)
+            downloadUpdate(apkUrl, intent.getStringExtra(EXTRA_SHA256) ?: "")
+            intent.removeExtra(EXTRA_DOWNLOAD_URL)
+            intent.removeExtra(EXTRA_SHA256)
         }
     }
 
-    private fun downloadUpdate(apkUrl: String) {
+    private fun downloadUpdate(apkUrl: String, expectedSha256: String) {
+        if (!expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) { statusView.text = "Update diblokir: checksum SHA-256 tidak valid."; return }
         try {
             val prefs = getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE)
             val savedId = prefs.getLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, -1L)
@@ -557,6 +559,7 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_DOWNLOAD_URL = "com.sugionoofficial.aislot.EXTRA_DOWNLOAD_URL"
         const val EXTRA_INSTALL_URI = "com.sugionoofficial.aislot.EXTRA_INSTALL_URI"
+        const val EXTRA_SHA256 = "com.sugionoofficial.aislot.EXTRA_SHA256"
         private const val REQUEST_SCREEN_CAPTURE = 4103
     }
 }
