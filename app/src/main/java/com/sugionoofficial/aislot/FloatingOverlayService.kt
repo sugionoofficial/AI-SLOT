@@ -420,7 +420,15 @@ class FloatingOverlayService : Service() {
         val lastDetection = preferences.getString(profileKey(KEY_LAST_DETECTION), "Belum ada") ?: "Belum ada"
         profileButton.text = "GAME: ${getActiveGameName().uppercase(java.util.Locale.ROOT)}  ▾"
         val rateText = String.format(java.util.Locale.US, "%.1f", rate)
-        summaryView.text = "GAME PROFILE: ${getActiveGameName()}\nWIN $wins    LOSS $losses    TOTAL $total\nRASIO WIN $rateText%\nAUTO DETECT: $lastDetection\n\nPREDICTION ENGINE\nData: ${report.sampleCount} • Entropi: ${String.format(java.util.Locale.US, "%.2f", report.entropyBits)} bit\n$forecastText\nValidasi: ${report.explanation}\n\n$ocrStatus\nTeks: $visibleText"
+        val validationMetrics = if (report.baselineBrierScore != null && report.transitionBrierScore != null) {
+            val baseline = String.format(java.util.Locale.US, "%.3f", report.baselineBrierScore)
+            val transition = String.format(java.util.Locale.US, "%.3f", report.transitionBrierScore)
+            val improvement = String.format(java.util.Locale.US, "%.1f", report.relativeBrierImprovement ?: 0.0)
+            "UJI HOLDOUT: ${report.holdoutCount} data • Brier $baseline → $transition • perubahan $improvement%"
+        } else {
+            "UJI HOLDOUT: belum cukup data"
+        }
+        summaryView.text = "GAME PROFILE: ${getActiveGameName()}\nWIN $wins    LOSS $losses    TOTAL $total\nRASIO WIN $rateText%\nAUTO DETECT: $lastDetection\n\nPREDICTION ENGINE\nData: ${report.sampleCount} • Entropi: ${String.format(java.util.Locale.US, "%.2f", report.entropyBits)} bit\n$forecastText\n$validationMetrics\nValidasi: ${report.explanation}\n\n$ocrStatus\nTeks: $visibleText"
     }
 
 
