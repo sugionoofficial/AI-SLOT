@@ -32,7 +32,7 @@ class DownloadCompleteReceiver : BroadcastReceiver() {
         }
         val expected = prefs.getString(KEY_EXPECTED_SHA256, "") ?: ""
         val actual = try {
-            manager.openDownloadedFile(downloadId).use { input ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(downloadId)).use { input ->
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(65536)
                 while (true) {
