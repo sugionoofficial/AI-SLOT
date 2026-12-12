@@ -8,6 +8,8 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
@@ -18,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -27,6 +30,16 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var overlayStatusView: TextView
     private lateinit var updateButton: Button
+    private lateinit var downloadCard: LinearLayout
+    private lateinit var downloadStatusView: TextView
+    private lateinit var downloadProgressBar: ProgressBar
+    private lateinit var installButton: Button
+    private val downloadHandler = Handler(Looper.getMainLooper())
+    private var activeDownloadId = -1L
+    private var installReady = false
+    private val downloadPoll = object : Runnable {
+        override fun run() { refreshDownloadProgress() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +77,29 @@ class MainActivity : Activity() {
 
     private fun downloadUpdate(apkUrl: String) {
         try {
+            val prefs = getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE)
+            val savedId = prefs.getLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, -1L)
+            if (savedId > 0L) {
+                val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                manager.query(DownloadManager.Query().setFilterById(savedId)).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val state = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        if (state == DownloadManager.STATUS_RUNNING || state == DownloadManager.STATUS_PENDING || state == DownloadManager.STATUS_PAUSED) {
+                            activeDownloadId = savedId
+                            showDownloadCard("Unduhan sudah berjalan. Tidak perlu menekan download lagi.")
+                            updateButton.isEnabled = false
+                            scheduleDownloadPoll()
+                            return
+                        }
+                        if (state == DownloadManager.STATUS_SUCCESSFUL) {
+                            activeDownloadId = savedId
+                            showInstallReady()
+                            return
+                        }
+                    }
+                }
+                prefs.edit().remove(DownloadCompleteReceiver.KEY_DOWNLOAD_ID).apply()
+            }
             val request = DownloadManager.Request(Uri.parse(apkUrl))
                 .setTitle("AI-SLOT update")
                 .setDescription("Mengunduh APK pembaruan...")
@@ -71,13 +107,111 @@ class MainActivity : Activity() {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "ai-slot-update.apk")
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val id = manager.enqueue(request)
-            getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()
-                .putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, id).apply()
-            statusView.text = "APK update sedang diunduh. Tunggu notifikasi unduhan selesai."
+            activeDownloadId = manager.enqueue(request)
+            prefs.edit().putLong(DownloadCompleteReceiver.KEY_DOWNLOAD_ID, activeDownloadId).apply()
+            installReady = false
+            installButton.visibility = View.GONE
+            updateButton.isEnabled = false
+            downloadProgressBar.isIndeterminate = true
+            downloadProgressBar.progress = 0
+            showDownloadCard("Menghubungkan ke server dan memulai unduhan...")
+            statusView.text = "Unduhan pembaruan sedang berjalan."
+            scheduleDownloadPoll()
         } catch (error: Exception) {
-            statusView.text = "Gagal memulai unduhan: ${error.message}"
+            updateButton.isEnabled = true
+            statusView.text = "Gagal memulai unduhan: " + error.message
         }
+    }
+
+    private fun showDownloadCard(message: String) {
+        downloadCard.visibility = View.VISIBLE
+        downloadStatusView.text = message
+    }
+
+    private fun scheduleDownloadPoll() {
+        downloadHandler.removeCallbacks(downloadPoll)
+        downloadHandler.post(downloadPoll)
+    }
+
+    private fun refreshDownloadProgress() {
+        if (activeDownloadId <= 0L || isFinishing) return
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(activeDownloadId)).use { cursor ->
+            if (!cursor.moveToFirst()) {
+                downloadHandler.postDelayed(downloadPoll, 1000)
+                return
+            }
+            val state = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            when (state) {
+                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> {
+                    if (total > 0L) {
+                        val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                        downloadProgressBar.isIndeterminate = false
+                        downloadProgressBar.progress = percent
+                        downloadStatusView.text = "MENGUNDUH UPDATE  •  $percent%\n" + formatBytes(downloaded) + " / " + formatBytes(total)
+                    } else {
+                        downloadProgressBar.isIndeterminate = true
+                        downloadStatusView.text = "MENGUNDUH UPDATE  •  " + formatBytes(downloaded) + "\nMenunggu informasi ukuran file..."
+                    }
+                    downloadHandler.postDelayed(downloadPoll, 700)
+                }
+                DownloadManager.STATUS_SUCCESSFUL -> showInstallReady()
+                DownloadManager.STATUS_FAILED -> {
+                    val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                    downloadHandler.removeCallbacks(downloadPoll)
+                    getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()
+                        .remove(DownloadCompleteReceiver.KEY_DOWNLOAD_ID).apply()
+                    activeDownloadId = -1L
+                    updateButton.isEnabled = true
+                    downloadProgressBar.isIndeterminate = false
+                    downloadProgressBar.progress = 0
+                    downloadStatusView.text = "UNDUHAN GAGAL (kode " + reason + "). Tekan download untuk mencoba lagi."
+                    statusView.text = "Unduhan gagal. Periksa koneksi internet lalu coba lagi."
+                }
+            }
+        }
+    }
+
+    private fun showInstallReady() {
+        downloadHandler.removeCallbacks(downloadPoll)
+        installReady = true
+        downloadProgressBar.isIndeterminate = false
+        downloadProgressBar.progress = 100
+        downloadStatusView.text = "UNDUHAN SELESAI  •  100%\nAPK siap dipasang."
+        installButton.visibility = View.VISIBLE
+        updateButton.isEnabled = true
+        updateButton.text = "INSTALL UPDATE"
+        statusView.text = "Update berhasil diunduh. Tekan INSTALL UPDATE."
+    }
+
+    private fun installDownloadedUpdate() {
+        if (activeDownloadId <= 0L) return
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val apkUri = manager.getUriForDownloadedFile(activeDownloadId)
+        if (apkUri == null) {
+            downloadStatusView.text = "File APK belum tersedia. Coba unduh ulang."
+            return
+        }
+        getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()
+            .remove(DownloadCompleteReceiver.KEY_DOWNLOAD_ID).apply()
+        try {
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(installIntent)
+        } catch (error: Exception) {
+            statusView.text = "Tidak dapat membuka pemasang APK: " + error.message
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(java.util.Locale.US, "%.1f KB", kb)
+        return String.format(java.util.Locale.US, "%.1f MB", kb / 1024.0)
     }
 
     override fun onResume() {
@@ -166,12 +300,45 @@ class MainActivity : Activity() {
             setPadding(8, 15, 8, 15)
         }
         page.addView(statusView)
-        updateButton = premiumButton("DOWNLOAD & INSTALL UPDATE") {
-            val url = updateButton.tag as? String
-            if (!url.isNullOrBlank()) downloadUpdate(url)
-        }.apply {
+        downloadCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 12, 14, 12)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(22, 31, 38))
+                cornerRadius = 14f
+                setStroke(1, Color.rgb(0, 190, 125))
+            }
             visibility = View.GONE
         }
+        downloadStatusView = TextView(this).apply {
+            text = "Menyiapkan unduhan..."
+            textSize = 12f
+            setTextColor(Color.WHITE)
+        }
+        downloadProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = true
+        }
+        installButton = premiumButton("INSTALL UPDATE") { installDownloadedUpdate() }.apply {
+            visibility = View.GONE
+        }
+        downloadCard.addView(downloadStatusView)
+        downloadCard.addView(downloadProgressBar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (8 * resources.displayMetrics.density).toInt()
+        ).apply { topMargin = (10 * resources.displayMetrics.density).toInt() })
+        downloadCard.addView(installButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (48 * resources.displayMetrics.density).toInt()
+        ).apply { topMargin = (8 * resources.displayMetrics.density).toInt() })
+        page.addView(downloadCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(4, 8, 4, 8) })
+
+        updateButton = premiumButton("DOWNLOAD & INSTALL UPDATE") {
+            val url = updateButton.tag as? String
+            if (installReady) installDownloadedUpdate()
+            else if (!url.isNullOrBlank()) downloadUpdate(url)
+        }.apply { visibility = View.GONE }
         addButtonGrid(page, listOf(
             updateButton,
             premiumButton("PERIKSA UPDATE") { checkForUpdate() }
@@ -356,6 +523,7 @@ class MainActivity : Activity() {
                         statusView.text = "Versi baru tersedia: $latest"
                         updateButton.tag = apkUrl
                         updateButton.text = "DOWNLOAD & INSTALL v$latest"
+                        updateButton.isEnabled = true
                         updateButton.visibility = View.VISIBLE
                     } else if (newer) {
                         statusView.text = "Versi $latest tersedia, tetapi file APK belum ditemukan pada rilis."
