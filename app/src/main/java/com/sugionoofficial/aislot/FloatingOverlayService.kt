@@ -5,7 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -13,27 +17,33 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
-import android.content.Context
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.util.TypedValue
+import kotlin.math.abs
 
 class FloatingOverlayService : Service() {
     private var windowManager: WindowManager? = null
-    private var overlayView: View? = null
+    private var overlayView: LinearLayout? = null
     private lateinit var summaryView: TextView
+    private lateinit var bodyView: LinearLayout
+    private lateinit var params: WindowManager.LayoutParams
     private val preferences by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     private var receiverRegistered = false
+    private var minimized = false
+    private var startX = 0
+    private var startY = 0
+    private var touchX = 0f
+    private var touchY = 0f
+    private var moved = false
+
     private val ocrReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            refreshSummary()
-        }
+        override fun onReceive(context: Context?, intent: Intent?) = refreshSummary()
     }
 
     override fun onCreate() {
@@ -41,9 +51,8 @@ class FloatingOverlayService : Service() {
         createNotificationChannel()
         startAsForegroundService()
         val filter = IntentFilter(ScreenCaptureService.ACTION_OCR_UPDATED)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(ocrReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(ocrReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else {
             @Suppress("DEPRECATION")
             registerReceiver(ocrReceiver, filter)
         }
@@ -69,29 +78,15 @@ class FloatingOverlayService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("AI-SLOT Floating aktif")
-                .setContentText("Panel statistik sesi berjalan. Ketuk untuk membuka aplikasi.")
-                .setSmallIcon(android.R.drawable.ic_menu_view)
-                .setContentIntent(openApp)
-                .setOngoing(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setContentTitle("AI-SLOT Floating aktif")
-                .setContentText("Panel statistik sesi berjalan.")
-                .setSmallIcon(android.R.drawable.ic_menu_view)
-                .setContentIntent(openApp)
-                .setOngoing(true)
-                .build()
-        }
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("AI-SLOT Floating aktif")
+            .setContentText("Panel statistik berjalan. Ketuk untuk membuka aplikasi.")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(NOTIFICATION_ID, notification)
     }
 
     private fun createNotificationChannel() {
@@ -103,76 +98,165 @@ class FloatingOverlayService : Service() {
 
     private fun showOverlay() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val accent = Color.rgb(0, 235, 150)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(13), dp(11), dp(13), dp(12))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(25, 29, 38))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(76, 175, 80))
+                setColor(Color.rgb(17, 21, 27))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(0, 150, 105))
             }
+            elevation = dp(12).toFloat()
         }
 
-        val heading = TextView(this).apply {
-            text = "AI-SLOT  •  FLOATING"
-            setTextColor(Color.rgb(129, 235, 143))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        panel.addView(heading)
+        val title = TextView(this).apply {
+            text = "AI-SLOT  /  FLOATING"
+            setTextColor(accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(38), 1f))
+        header.addView(actionButton("—", Color.rgb(45, 58, 65)) { setMinimized(true) },
+            LinearLayout.LayoutParams(dp(42), dp(36)))
+        panel.addView(header)
+        installDrag(title)
 
+        bodyView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         summaryView = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setPadding(0, dp(8), 0, dp(10))
+            setTextColor(Color.rgb(235, 242, 246))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(2), dp(7), dp(2), dp(10))
         }
-        panel.addView(summaryView)
+        bodyView.addView(summaryView)
 
-        val recordRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        recordRow.addView(actionButton("WIN +1", Color.rgb(35, 125, 72)) { addResult(true) }, weightedParams())
-        recordRow.addView(actionButton("LOSS +1", Color.rgb(160, 55, 55)) { addResult(false) }, weightedParams())
-        panel.addView(recordRow)
+        val recordRow = horizontalRow()
+        recordRow.addView(actionButton("WIN  +1", Color.rgb(0, 125, 83)) { addResult(true) }, weightedParams())
+        recordRow.addView(actionButton("LOSS  +1", Color.rgb(150, 54, 63)) { addResult(false) }, weightedParams())
+        bodyView.addView(recordRow)
 
-        val controlRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val toolsRow = horizontalRow()
+        toolsRow.addView(actionButton("RESET", Color.rgb(48, 58, 69)) { resetResults() }, weightedParams())
+        toolsRow.addView(actionButton("−", Color.rgb(48, 58, 69)) { resizePanel(-20) }, weightedParams())
+        toolsRow.addView(actionButton("+", Color.rgb(48, 58, 69)) { resizePanel(20) }, weightedParams())
+        toolsRow.addView(actionButton("TUTUP", Color.rgb(48, 58, 69)) { stopSelf() }, weightedParams())
+        bodyView.addView(toolsRow)
+
+        val opacityLabel = TextView(this).apply {
+            text = "TRANSPARANSI"
+            setTextColor(Color.rgb(158, 174, 184))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            setPadding(dp(3), dp(9), 0, 0)
         }
-        controlRow.addView(actionButton("RESET", Color.rgb(75, 82, 96)) { resetResults() }, weightedParams())
-        controlRow.addView(actionButton("TUTUP", Color.rgb(75, 82, 96)) { stopSelf() }, weightedParams())
-        panel.addView(controlRow)
+        bodyView.addView(opacityLabel)
+        val opacity = SeekBar(this).apply {
+            max = 70
+            progress = (preferences.getFloat(KEY_OPACITY, 0.92f).coerceIn(0.45f, 1f) * 100).toInt() - 45
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val alpha = (45 + progress).coerceIn(45, 100) / 100f
+                    preferences.edit().putFloat(KEY_OPACITY, alpha).apply()
+                    overlayView?.alpha = alpha
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        bodyView.addView(opacity)
+        panel.addView(bodyView)
 
         overlayView = panel
-        val params = WindowManager.LayoutParams(
-            dp(270),
-            WindowManager.LayoutParams.WRAP_CONTENT,
+        val savedWidth = preferences.getInt(KEY_WIDTH, dp(286))
+        params = WindowManager.LayoutParams(
+            savedWidth, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(12)
-            y = dp(120)
+            gravity = Gravity.TOP or Gravity.START
+            x = preferences.getInt(KEY_X, dp(12))
+            y = preferences.getInt(KEY_Y, dp(120))
         }
+        panel.alpha = preferences.getFloat(KEY_OPACITY, 0.92f).coerceIn(0.45f, 1f)
         windowManager?.addView(panel, params)
     }
 
-    private fun actionButton(label: String, color: Int, action: () -> Unit): Button {
-        return Button(this).apply {
-            text = label
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(color)
-                cornerRadius = dp(8).toFloat()
+    private fun setMinimized(value: Boolean) {
+        minimized = value
+        bodyView.visibility = if (value) View.GONE else View.VISIBLE
+        val header = overlayView?.getChildAt(0) as? LinearLayout ?: return
+        val toggle = header.getChildAt(1) as? Button ?: return
+        toggle.text = if (value) "＋" else "—"
+        params.width = if (value) dp(158) else preferences.getInt(KEY_WIDTH, dp(286))
+        windowManager?.updateViewLayout(overlayView, params)
+    }
+
+    private fun installDrag(handle: View) {
+        handle.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - touchX).toInt()
+                    val dy = (event.rawY - touchY).toInt()
+                    if (abs(dx) > dp(3) || abs(dy) > dp(3)) moved = true
+                    if (moved) {
+                        params.x = (startX + dx).coerceAtLeast(0)
+                        params.y = (startY + dy).coerceAtLeast(0)
+                        windowManager?.updateViewLayout(overlayView, params)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) preferences.edit().putInt(KEY_X, params.x).putInt(KEY_Y, params.y).apply()
+                    true
+                }
+                else -> false
             }
-            setOnClickListener { action() }
         }
     }
 
-    private fun weightedParams() = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-        setMargins(dp(3), dp(4), dp(3), dp(4))
+    private fun resizePanel(delta: Int) {
+        val width = (params.width + delta).coerceIn(dp(230), dp(360))
+        params.width = width
+        preferences.edit().putInt(KEY_WIDTH, width).apply()
+        windowManager?.updateViewLayout(overlayView, params)
+    }
+
+    private fun horizontalRow() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+    }
+
+    private fun actionButton(label: String, color: Int, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 9f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(9).toFloat()
+            }
+            setPadding(dp(2), 0, dp(2), 0)
+            setOnClickListener { action() }
+        }
+
+    private fun weightedParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+        setMargins(dp(2), dp(4), dp(2), dp(3))
     }
 
     private fun addResult(isWin: Boolean) {
@@ -194,22 +278,21 @@ class FloatingOverlayService : Service() {
         val rate = if (total == 0) 0.0 else wins * 100.0 / total
         val ocrStatus = preferences.getString(ScreenCaptureService.KEY_OCR_STATUS, "OCR belum dijalankan") ?: "OCR belum dijalankan"
         val ocrText = preferences.getString(ScreenCaptureService.KEY_OCR_TEXT, "").orEmpty()
-        val visibleText = if (ocrText.isBlank()) "Belum ada teks terbaca" else ocrText.take(220)
-        summaryView.text = "Catatan manual sesi\\nWIN: $wins   LOSS: $losses\\nTotal: $total   Rasio WIN: %.1f%%\\n\\n$ocrStatus\\nTeks layar: $visibleText".format(rate)
+        val visibleText = if (ocrText.isBlank()) "Belum ada teks terbaca" else ocrText.take(180)
+        summaryView.text = "CATATAN SESI  •  MANUAL\nWIN  $wins     LOSS  $losses\nTOTAL  $total     RASIO  %.1f%%\n\n$ocrStatus\nTeks layar: $visibleText".format(rate)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        overlayView?.let { view ->
-            try { windowManager?.removeView(view) } catch (_: Exception) { }
-        }
+        overlayView?.let { try { windowManager?.removeView(it) } catch (_: Exception) {} }
         overlayView = null
         if (receiverRegistered) {
-            try { unregisterReceiver(ocrReceiver) } catch (_: Exception) { }
+            try { unregisterReceiver(ocrReceiver) } catch (_: Exception) {}
             receiverRegistered = false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
+        else {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
@@ -223,6 +306,10 @@ class FloatingOverlayService : Service() {
         private const val PREFS_NAME = "ai_slot_session"
         private const val KEY_WINS = "wins"
         private const val KEY_LOSSES = "losses"
+        private const val KEY_X = "overlay_x"
+        private const val KEY_Y = "overlay_y"
+        private const val KEY_WIDTH = "overlay_width"
+        private const val KEY_OPACITY = "overlay_opacity"
         private const val CHANNEL_ID = "ai_slot_floating"
         private const val NOTIFICATION_ID = 4101
     }
