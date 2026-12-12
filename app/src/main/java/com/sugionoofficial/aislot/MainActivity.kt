@@ -165,7 +165,8 @@ class MainActivity : Activity() {
                     val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
                     downloadHandler.removeCallbacks(downloadPoll)
                     getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE).edit()
-                        .remove(DownloadCompleteReceiver.KEY_DOWNLOAD_ID).apply()
+                        .remove(DownloadCompleteReceiver.KEY_DOWNLOAD_ID)
+            .remove(DownloadCompleteReceiver.KEY_EXPECTED_SHA256).apply()
                     activeDownloadId = -1L
                     updateButton.isEnabled = true
                     downloadProgressBar.isIndeterminate = false
@@ -226,7 +227,7 @@ class MainActivity : Activity() {
     }
 
     private fun installDownloadedUpdate() {
-        if (activeDownloadId <= 0L) return
+        if (activeDownloadId <= 0L || !installReady) { statusView.text = "Pemasangan diblokir: APK belum lolos verifikasi."; return }
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val apkUri = manager.getUriForDownloadedFile(activeDownloadId)
         if (apkUri == null) {
