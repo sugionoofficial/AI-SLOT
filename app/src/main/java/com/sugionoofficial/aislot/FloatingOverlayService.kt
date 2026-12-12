@@ -424,7 +424,7 @@ class FloatingOverlayService : Service() {
             val baseline = String.format(java.util.Locale.US, "%.3f", report.baselineBrierScore)
             val transition = String.format(java.util.Locale.US, "%.3f", report.transitionBrierScore)
             val improvement = String.format(java.util.Locale.US, "%.1f", report.relativeBrierImprovement ?: 0.0)
-            "UJI HOLDOUT: ${report.holdoutCount} data • Brier $baseline → $transition • perubahan $improvement%"
+            "UJI HOLDOUT: ${report.scoredHoldoutCount}/${report.holdoutCount} data dinilai • Brier $baseline → $transition • perubahan $improvement%"
         } else {
             "UJI HOLDOUT: belum cukup data"
         }
