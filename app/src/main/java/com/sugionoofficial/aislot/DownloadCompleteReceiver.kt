@@ -26,9 +26,26 @@ class DownloadCompleteReceiver : BroadcastReceiver() {
             if (!it.moveToFirst()) return
             val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
             if (status != DownloadManager.STATUS_SUCCESSFUL) {
-                prefs.edit().remove(KEY_DOWNLOAD_ID).apply()
+                prefs.edit().remove(KEY_DOWNLOAD_ID).remove(KEY_EXPECTED_SHA256).apply()
                 return
             }
+        }
+        val expected = prefs.getString(KEY_EXPECTED_SHA256, "") ?: ""
+        val actual = try {
+            manager.openDownloadedFile(downloadId).use { input ->
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+        } catch (_: Exception) { "" }
+        if (!expected.matches(Regex("[a-fA-F0-9]{64}")) || !actual.equals(expected, true)) {
+            prefs.edit().remove(KEY_DOWNLOAD_ID).remove(KEY_EXPECTED_SHA256).apply()
+            return
         }
         val apkUri: Uri = manager.getUriForDownloadedFile(downloadId) ?: return
         if (Build.VERSION.SDK_INT >= 26) {
@@ -56,6 +73,7 @@ class DownloadCompleteReceiver : BroadcastReceiver() {
     companion object {
         const val PREFS = "ai_slot_downloads"
         const val KEY_DOWNLOAD_ID = "download_id"
+        const val KEY_EXPECTED_SHA256 = "expected_sha256"
         private const val CHANNEL = "ai_slot_install"
     }
 }
