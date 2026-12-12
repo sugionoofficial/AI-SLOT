@@ -93,7 +93,7 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 26, 22, 28)
+            setPadding(14, 22, 14, 26)
             setBackgroundColor(Color.rgb(10, 14, 19))
         }
         page.addView(TextView(this).apply {
@@ -137,21 +137,25 @@ class MainActivity : Activity() {
         page.addView(statusCard)
 
         page.addView(sectionLabel("FLOATING CONTROL"))
-        page.addView(premiumButton("AKTIFKAN IZIN FLOATING") { requestOverlayPermission() })
-        page.addView(premiumButton("JALANKAN FLOATING PANEL") { startFloatingPanel() })
-        page.addView(premiumButton("HENTIKAN FLOATING PANEL", muted = true) {
-            stopService(Intent(this@MainActivity, FloatingOverlayService::class.java))
-            statusView.text = "Floating panel dihentikan."
-        })
+        addButtonGrid(page, listOf(
+            premiumButton("IZIN FLOATING") { requestOverlayPermission() },
+            premiumButton("JALANKAN PANEL") { startFloatingPanel() },
+            premiumButton("STOP PANEL", muted = true) {
+                stopService(Intent(this@MainActivity, FloatingOverlayService::class.java))
+                statusView.text = "Floating panel dihentikan."
+            }
+        ))
 
         page.addView(sectionLabel("SCREEN RECOGNITION"))
-        page.addView(premiumButton("MULAI OCR  •  IZIN BERBAGI LAYAR") { requestScreenCapture() })
-        page.addView(premiumButton("HENTIKAN OCR", muted = true) {
-            val stopIntent = Intent(this@MainActivity, ScreenCaptureService::class.java)
-                .setAction(ScreenCaptureService.ACTION_STOP)
-            startService(stopIntent)
-            statusView.text = "Perintah menghentikan OCR telah dikirim."
-        })
+        addButtonGrid(page, listOf(
+            premiumButton("MULAI OCR") { requestScreenCapture() },
+            premiumButton("STOP OCR", muted = true) {
+                val stopIntent = Intent(this@MainActivity, ScreenCaptureService::class.java)
+                    .setAction(ScreenCaptureService.ACTION_STOP)
+                startService(stopIntent)
+                statusView.text = "Perintah menghentikan OCR telah dikirim."
+            }
+        ))
 
         statusView = TextView(this).apply {
             text = "Versi ${BuildConfig.VERSION_NAME}  •  Siap digunakan"
@@ -167,8 +171,10 @@ class MainActivity : Activity() {
         }.apply {
             visibility = View.GONE
         }
-        page.addView(updateButton)
-        page.addView(premiumButton("PERIKSA PEMBARUAN") { checkForUpdate() })
+        addButtonGrid(page, listOf(
+            updateButton,
+            premiumButton("PERIKSA UPDATE") { checkForUpdate() }
+        ))
 
         page.addView(TextView(this).apply {
             text = "OCR diproses secara lokal setelah persetujuan Android. Statistik WIN/LOSS adalah catatan manual, bukan prediksi hasil game."
@@ -181,7 +187,14 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setFillViewport(true)
             setBackgroundColor(Color.rgb(10, 14, 19))
-            addView(page)
+            val density = resources.displayMetrics.density
+            val maxContentWidth = (420 * density).toInt()
+            val screenWidth = resources.displayMetrics.widthPixels
+            val sideSpace = (24 * density).toInt()
+            val contentWidth = minOf(maxContentWidth, screenWidth - sideSpace)
+            addView(page, LayoutParams(contentWidth, LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            })
         }
         setContentView(scroll)
         overlayStatusView.text = if (Settings.canDrawOverlays(this)) {
@@ -199,22 +212,47 @@ class MainActivity : Activity() {
         setPadding(3, 22, 3, 8)
     }
 
+    private fun addButtonGrid(parent: LinearLayout, buttons: List<Button>) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        buttons.forEach { button ->
+            row.addView(button, LinearLayout.LayoutParams(
+                0, (76 * resources.displayMetrics.density).toInt(), 1f
+            ).apply {
+                setMargins(4, 4, 4, 4)
+            })
+        }
+        repeat((3 - buttons.size).coerceAtLeast(0)) {
+            row.addView(View(this), LinearLayout.LayoutParams(
+                0, 1, 1f
+            ).apply {
+                setMargins(4, 0, 4, 0)
+            })
+        }
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+    }
+
     private fun premiumButton(label: String, muted: Boolean = false, action: () -> Unit): Button =
         Button(this).apply {
             text = label
-            textSize = 11f
+            textSize = 9f
+            maxLines = 3
+            gravity = Gravity.CENTER
             isAllCaps = false
+            minWidth = 0
+            minHeight = 0
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
                 setColor(if (muted) Color.rgb(35, 43, 51) else Color.rgb(0, 105, 75))
                 cornerRadius = 13f
                 setStroke(1, if (muted) Color.rgb(65, 78, 88) else Color.rgb(0, 190, 125))
             }
-            setPadding(12, 4, 12, 4)
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 52
-            ).apply { setMargins(0, 4, 0, 4) }
-            layoutParams = lp
+            setPadding(5, 5, 5, 5)
             setOnClickListener { action() }
         }
 
