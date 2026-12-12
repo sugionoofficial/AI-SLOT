@@ -11,7 +11,8 @@ Android Native Kotlin foundation for AI-SLOT Floating.
 - Update notification with one-tap APK download, followed by a separate Android installation confirmation.
 - Download-complete notification that opens the Android package installer.
 - User-controlled floating overlay, started only after Android's overlay permission is granted.
-- Local WIN/LOSS session counter stored on the device.
+- Local WIN/LOSS history stored on the device, with manual controls and OCR-based automatic text classification requiring two consecutive matching OCR samples.
+- Per-profile statistical diagnostics: outcome frequencies, entropy, chronological holdout evaluation, and a conditional transition model that is shown only when it beats a frequency baseline on holdout data.
 - Android MediaProjection screen capture, started only after the user accepts Android's screen-sharing consent dialog.
 - On-device text recognition with Google ML Kit Latin text recognizer.
 - Latest recognized text is shown in the floating panel and kept in app-private preferences. Screen frames are processed in memory and are not saved as image files.
@@ -40,7 +41,9 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
 Screen capture is user-initiated and can include anything visible on the shared screen. Do not display passwords, payment details, private messages, or other sensitive information while capture is active. OCR reads visible pixels only; it does not access game APIs, server internals, hidden data, or other users' information. OCR accuracy depends on screen quality, language, layout, and text size.
 
-The WIN/LOSS counter is still manual. OCR text is observational data and is not automatically classified as a win or loss in this stage.
+Automatic classification currently recognizes explicit visible phrases such as YOU WIN, YOU WON, BIG WIN, JACKPOT, YOU LOSE, GAME OVER, and TRY AGAIN. It requires two consecutive matching OCR samples and latches a detected result until neutral screen text is observed, reducing duplicate counts. OCR wording varies by game, so false positives and missed detections remain possible. Verify the counters against the actual game screen.
+
+The initial build uses one default game profile (`game-default`). Do not mix different games in the same profile; per-game profile selection is a follow-up integration task. The local intelligence engine needs sufficient varied observations and chronological holdout validation before it displays a conditional forecast. A forecast is statistical evidence, not a guaranteed next result. It cannot inspect remote backend code, hidden RNG state, or predict secure independent RNG outputs.
 
 ## Release signing
 
