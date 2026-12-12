@@ -177,6 +177,42 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun verifyDownloadedApk() {
+        downloadHandler.removeCallbacks(downloadPoll)
+        downloadStatusView.text = "Memverifikasi SHA-256 APK..."
+        Thread {
+            var actual = ""
+            try {
+                val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                manager.openDownloadedFile(activeDownloadId).use { input ->
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                    actual = digest.digest().joinToString("") { "%02x".format(it) }
+                }
+            } catch (_: Exception) { }
+            runOnUiThread {
+                val prefs = getSharedPreferences(DownloadCompleteReceiver.PREFS, MODE_PRIVATE)
+                val expected = prefs.getString(DownloadCompleteReceiver.KEY_EXPECTED_SHA256, "") ?: ""
+                if (expected.matches(Regex("[a-fA-F0-9]{64}")) && actual.equals(expected, true)) {
+                    showInstallReady()
+                    downloadStatusView.text = "SHA-256 cocok. APK lolos pemeriksaan integritas."
+                } else {
+                    installReady = false
+                    installButton.visibility = View.GONE
+                    updateButton.isEnabled = true
+                    prefs.edit().remove(DownloadCompleteReceiver.KEY_DOWNLOAD_ID).remove(DownloadCompleteReceiver.KEY_EXPECTED_SHA256).apply()
+                    activeDownloadId = -1L
+                    downloadStatusView.text = "VERIFIKASI GAGAL. APK diblokir."
+                    statusView.text = "Checksum APK tidak cocok. Pemasangan dibatalkan."
+                }
+            }
+        }.start()
+    }
     private fun showInstallReady() {
         downloadHandler.removeCallbacks(downloadPoll)
         installReady = true
