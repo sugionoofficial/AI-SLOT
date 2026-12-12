@@ -25,7 +25,10 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.util.TypedValue
+import android.util.Log
 import kotlin.math.abs
+import org.json.JSONArray
+import org.json.JSONObject
 
 class FloatingOverlayService : Service() {
     private var windowManager: WindowManager? = null
@@ -44,8 +47,16 @@ class FloatingOverlayService : Service() {
     private var touchY = 0f
     private var moved = false
 
+    private var candidateOutcome: String? = null
+    private var candidateFrames = 0
+    private var neutralFrames = 0
+    private var eventLatched = false
+
     private val ocrReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) = refreshSummary()
+        override fun onReceive(context: Context?, intent: Intent?) {
+            processOcrText()
+            refreshSummary()
+        }
     }
 
     override fun onCreate() {
@@ -81,8 +92,8 @@ class FloatingOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("AI-SLOT Floating aktif")
-            .setContentText("Panel statistik berjalan. Ketuk untuk membuka aplikasi.")
+            .setContentTitle("AI-SLOT Intelligence aktif")
+            .setContentText("Analisis OCR dan statistik lokal berjalan.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(openApp)
             .setOngoing(true)
@@ -117,7 +128,7 @@ class FloatingOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "AI-SLOT  /  FLOATING"
+            text = "AI-SLOT  /  INTELLIGENCE"
             setTextColor(accent)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -147,8 +158,8 @@ class FloatingOverlayService : Service() {
         bodyView.addView(summaryView)
 
         val recordRow = horizontalRow()
-        recordRow.addView(actionButton("WIN  +1", Color.rgb(0, 125, 83)) { addResult(true) }, weightedParams())
-        recordRow.addView(actionButton("LOSS  +1", Color.rgb(150, 54, 63)) { addResult(false) }, weightedParams())
+        recordRow.addView(actionButton("WIN +1", Color.rgb(0, 125, 83)) { addResult("WIN", "MANUAL") }, weightedParams())
+        recordRow.addView(actionButton("LOSS +1", Color.rgb(150, 54, 63)) { addResult("LOSS", "MANUAL") }, weightedParams())
         bodyView.addView(recordRow)
 
         val toolsRow = horizontalRow()
@@ -183,7 +194,7 @@ class FloatingOverlayService : Service() {
         panel.addView(bodyView)
 
         overlayView = panel
-        val savedWidth = preferences.getInt(KEY_WIDTH, dp(286))
+        val savedWidth = preferences.getInt(KEY_WIDTH, dp(300))
         params = WindowManager.LayoutParams(
             savedWidth, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -203,15 +214,11 @@ class FloatingOverlayService : Service() {
         minimized = value
         bodyView.visibility = if (value) View.GONE else View.VISIBLE
         minimizeButton?.text = if (value) "＋" else "—"
-        headerTitle?.text = if (value) "AI-SLOT" else "AI-SLOT  /  FLOATING"
-        params.width = if (value) dp(158) else preferences.getInt(KEY_WIDTH, dp(286))
+        headerTitle?.text = if (value) "AI-SLOT" else "AI-SLOT  /  INTELLIGENCE"
+        params.width = if (value) dp(158) else preferences.getInt(KEY_WIDTH, dp(300))
         overlayView?.let { view ->
             view.requestLayout()
-            try {
-                windowManager?.updateViewLayout(view, params)
-            } catch (_: Exception) {
-                // Keep the floating service alive if Android temporarily rejects a layout update.
-            }
+            try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
         }
     }
 
@@ -232,7 +239,7 @@ class FloatingOverlayService : Service() {
                     if (abs(dx) > dp(3) || abs(dy) > dp(3)) moved = true
                     if (moved) {
                         params.x = (startX + dx).coerceAtLeast(0)
-                        params.y = (startY + dy).coerceAtLeast(0)
+                        params.y = (startY + dy).toInt().coerceAtLeast(0)
                         windowManager?.updateViewLayout(overlayView, params)
                     }
                     true
@@ -247,7 +254,7 @@ class FloatingOverlayService : Service() {
     }
 
     private fun resizePanel(delta: Int) {
-        val width = (params.width + delta).coerceIn(dp(230), dp(360))
+        val width = (params.width + delta).coerceIn(dp(230), dp(380))
         params.width = width
         preferences.edit().putInt(KEY_WIDTH, width).apply()
         windowManager?.updateViewLayout(overlayView, params)
@@ -272,18 +279,103 @@ class FloatingOverlayService : Service() {
             setOnClickListener { action() }
         }
 
-    private fun weightedParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-        setMargins(dp(2), dp(4), dp(2), dp(3))
+    private fun processOcrText() {
+        val text = preferences.getString(ScreenCaptureService.KEY_OCR_TEXT, "").orEmpty()
+        val textTime = preferences.getLong(ScreenCaptureService.KEY_OCR_TIME, 0L)
+        if (text.isBlank() || textTime <= preferences.getLong(KEY_LAST_OCR_TIME, 0L)) return
+        preferences.edit().putLong(KEY_LAST_OCR_TIME, textTime).apply()
+
+        val detected = classifyOutcome(text)
+        if (detected == null) {
+            neutralFrames++
+            candidateOutcome = null
+            candidateFrames = 0
+            if (neutralFrames >= 2) eventLatched = false
+            return
+        }
+
+        neutralFrames = 0
+        if (eventLatched) return
+        if (candidateOutcome == detected) candidateFrames++ else {
+            candidateOutcome = detected
+            candidateFrames = 1
+        }
+
+        // OCR is sampled every ~1.5s; require two consecutive matching frames.
+        if (candidateFrames >= 2) {
+            addResult(detected, "OCR")
+            eventLatched = true
+            candidateFrames = 0
+            candidateOutcome = null
+        }
     }
 
-    private fun addResult(isWin: Boolean) {
-        val key = if (isWin) KEY_WINS else KEY_LOSSES
-        preferences.edit().putInt(key, preferences.getInt(key, 0) + 1).apply()
+    private fun classifyOutcome(raw: String): String? {
+        val text = raw.uppercase(java.util.Locale.ROOT)
+            .replace(Regex("[^A-Z0-9]+"), " ")
+            .trim()
+        if (text.isBlank()) return null
+
+        val lossPatterns = listOf(
+            Regex("\\bYOU LOSE\\b"), Regex("\\bYOU LOST\\b"),
+            Regex("\\bGAME OVER\\b"), Regex("\\bTRY AGAIN\\b"),
+            Regex("\\bBETTER LUCK NEXT TIME\\b"), Regex("\\bLOSE\\b"),
+            Regex("\\bLOSS\\b"), Regex("\\bDEFEAT\\b")
+        )
+        val winPatterns = listOf(
+            Regex("\\bYOU WIN\\b"), Regex("\\bYOU WON\\b"),
+            Regex("\\bBIG WIN\\b"), Regex("\\bMEGA WIN\\b"),
+            Regex("\\bJACKPOT\\b"), Regex("\\bWINNER\\b"),
+            Regex("\\bVICTORY\\b"), Regex("\\bWIN\\b")
+        )
+        val hasLoss = lossPatterns.any { it.containsMatchIn(text) }
+        val hasWin = winPatterns.any { it.containsMatchIn(text) }
+        return when {
+            hasLoss && !hasWin -> "LOSS"
+            hasWin && !hasLoss -> "WIN"
+            else -> null
+        }
+    }
+
+    private fun addResult(outcome: String, source: String) {
+        val wins = preferences.getInt(KEY_WINS, 0) + if (outcome == "WIN") 1 else 0
+        val losses = preferences.getInt(KEY_LOSSES, 0) + if (outcome == "LOSS") 1 else 0
+        val history = readHistory()
+        history.put(JSONObject().apply {
+            put("gameId", DEFAULT_GAME_ID)
+            put("outcome", outcome)
+            put("timestampMillis", System.currentTimeMillis())
+            put("source", source)
+        })
+        while (history.length() > MAX_HISTORY) history.remove(0)
+        preferences.edit()
+            .putInt(KEY_WINS, wins)
+            .putInt(KEY_LOSSES, losses)
+            .putString(KEY_HISTORY, history.toString())
+            .putString(KEY_LAST_DETECTION, "$outcome • $source")
+            .apply()
         refreshSummary()
     }
 
+    private fun readHistory(): JSONArray {
+        return try {
+            JSONArray(preferences.getString(KEY_HISTORY, "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+    }
+
     private fun resetResults() {
-        preferences.edit().putInt(KEY_WINS, 0).putInt(KEY_LOSSES, 0).apply()
+        preferences.edit()
+            .putInt(KEY_WINS, 0)
+            .putInt(KEY_LOSSES, 0)
+            .putString(KEY_HISTORY, "[]")
+            .remove(KEY_LAST_DETECTION)
+            .apply()
+        candidateOutcome = null
+        candidateFrames = 0
+        neutralFrames = 0
+        eventLatched = false
         refreshSummary()
     }
 
@@ -295,9 +387,27 @@ class FloatingOverlayService : Service() {
         val rate = if (total == 0) 0.0 else wins * 100.0 / total
         val ocrStatus = preferences.getString(ScreenCaptureService.KEY_OCR_STATUS, "OCR belum dijalankan") ?: "OCR belum dijalankan"
         val ocrText = preferences.getString(ScreenCaptureService.KEY_OCR_TEXT, "").orEmpty()
-        val visibleText = if (ocrText.isBlank()) "Belum ada teks terbaca" else ocrText.take(180)
+        val visibleText = if (ocrText.isBlank()) "Belum ada teks terbaca" else ocrText.take(100)
+        val history = readHistory()
+        val observations = mutableListOf<GameObservation>()
+        for (index in 0 until history.length()) {
+            val item = history.optJSONObject(index) ?: continue
+            observations.add(
+                GameObservation(
+                    gameId = item.optString("gameId", DEFAULT_GAME_ID),
+                    outcome = item.optString("outcome", ""),
+                    timestampMillis = item.optLong("timestampMillis", 0L)
+                )
+            )
+        }
+        val report = UniversalIntelligenceEngine.analyze(DEFAULT_GAME_ID, observations)
+        val forecastText = report.forecastPercentages?.entries
+            ?.sortedByDescending { it.value }
+            ?.joinToString("  ") { "${it.key} ${String.format(java.util.Locale.US, "%.1f", it.value)}%" }
+            ?: "Belum tersedia • ${report.status}"
+        val lastDetection = preferences.getString(KEY_LAST_DETECTION, "Belum ada") ?: "Belum ada"
         val rateText = String.format(java.util.Locale.US, "%.1f", rate)
-        summaryView.text = "CATATAN SESI  •  MANUAL\nWIN  $wins     LOSS  $losses\nTOTAL  $total     RASIO  $rateText%\n\n$ocrStatus\nTeks layar: $visibleText"
+        summaryView.text = "GAME PROFILE: DEFAULT (ubah profil saat ganti game)\nWIN $wins    LOSS $losses    TOTAL $total\nRASIO WIN $rateText%\nAUTO DETECT: $lastDetection\n\nPREDICTION ENGINE\nData: ${report.sampleCount} • Entropi: ${String.format(java.util.Locale.US, "%.2f", report.entropyBits)} bit\n$forecastText\nValidasi: ${report.explanation}\n\n$ocrStatus\nTeks: $visibleText"
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -330,6 +440,11 @@ class FloatingOverlayService : Service() {
         private const val KEY_Y = "overlay_y"
         private const val KEY_WIDTH = "overlay_width"
         private const val KEY_OPACITY = "overlay_opacity"
+        private const val KEY_HISTORY = "result_history"
+        private const val KEY_LAST_DETECTION = "last_detection"
+        private const val KEY_LAST_OCR_TIME = "last_processed_ocr_time"
+        private const val DEFAULT_GAME_ID = "game-default"
+        private const val MAX_HISTORY = 5000
         private const val CHANNEL_ID = "ai_slot_floating"
         private const val NOTIFICATION_ID = 4101
     }
