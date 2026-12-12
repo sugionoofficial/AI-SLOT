@@ -337,6 +337,10 @@ class FloatingOverlayService : Service() {
         }
     }
 
+    private fun weightedParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+        setMargins(dp(2), dp(4), dp(2), dp(3))
+    }
+
     private fun addResult(outcome: String, source: String) {
         val wins = preferences.getInt(KEY_WINS, 0) + if (outcome == "WIN") 1 else 0
         val losses = preferences.getInt(KEY_LOSSES, 0) + if (outcome == "LOSS") 1 else 0
