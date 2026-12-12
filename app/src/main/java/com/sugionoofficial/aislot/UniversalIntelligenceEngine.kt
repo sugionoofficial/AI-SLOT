@@ -38,6 +38,7 @@ data class IntelligenceReport(
 object UniversalIntelligenceEngine {
     private const val MIN_TRAINING_SAMPLES = 100
     private const val MIN_HOLDOUT_SAMPLES = 100
+    private const val MIN_TOTAL_SAMPLES = MIN_TRAINING_SAMPLES + MIN_HOLDOUT_SAMPLES + 134
     private const val MIN_TRANSITIONS_PER_STATE = 20
     private const val MIN_RELATIVE_IMPROVEMENT = 0.02
     private const val LAPLACE_ALPHA = 1.0
@@ -59,12 +60,12 @@ object UniversalIntelligenceEngine {
         }
         val entropy = calculateEntropy(counts, total)
 
-        if (total < MIN_TRAINING_SAMPLES + MIN_HOLDOUT_SAMPLES) {
+        if (total < MIN_TOTAL_SAMPLES) {
             return IntelligenceReport(
                 gameId, total, counts, percentages, entropy, 0,
                 null, null, null, null,
                 "INSUFFICIENT_DATA",
-                "Diperlukan minimal 200 hasil untuk pengujian awal; belum ada prediksi yang tervalidasi."
+                "Diperlukan minimal $MIN_TOTAL_SAMPLES hasil agar pembagian data kronologis menyediakan set pelatihan dan sedikitnya 100 sampel holdout."
             )
         }
 
