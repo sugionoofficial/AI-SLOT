@@ -337,9 +337,9 @@ class MainActivity : Activity() {
         ).apply { setMargins(4, 8, 4, 8) })
 
         updateButton = premiumButton("DOWNLOAD & INSTALL UPDATE") {
-            val url = updateButton.tag as? String
+            val update = updateButton.tag as? Pair<*, *>
             if (installReady) installDownloadedUpdate()
-            else if (!url.isNullOrBlank()) downloadUpdate(url)
+            else if (update != null) downloadUpdate(update.first as String, update.second as String)
         }.apply { visibility = View.GONE }
         addButtonGrid(page, listOf(
             updateButton,
@@ -511,24 +511,25 @@ class MainActivity : Activity() {
                 val newer = compareVersions(latest, current) > 0
                 val assets = release.optJSONArray("assets")
                 var apkUrl = ""
+                var checksumUrl = ""
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
-                        if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url")
-                            break
-                        }
+                        val assetName = asset.optString("name")
+                        if (assetName.equals("app-release.apk", true)) apkUrl = asset.optString("browser_download_url")
+                        if (assetName.equals("app-release.apk.sha256", true)) checksumUrl = asset.optString("browser_download_url")
                     }
                 }
+                val expectedSha256 = fetchSha256(checksumUrl)
                 runOnUiThread {
-                    if (newer && apkUrl.isNotBlank()) {
+                    if (newer && apkUrl.isNotBlank() && expectedSha256.isNotBlank()) {
                         statusView.text = "Versi baru tersedia: $latest"
-                        updateButton.tag = apkUrl
+                        updateButton.tag = Pair(apkUrl, expectedSha256)
                         updateButton.text = "DOWNLOAD & INSTALL v$latest"
                         updateButton.isEnabled = true
                         updateButton.visibility = View.VISIBLE
                     } else if (newer) {
-                        statusView.text = "Versi $latest tersedia, tetapi file APK belum ditemukan pada rilis."
+                        statusView.text = "Update diblokir: APK atau checksum SHA-256 tidak ditemukan pada rilis."
                         updateButton.visibility = View.GONE
                     } else {
                         statusView.text = "Aplikasi sudah terbaru ($current)."
@@ -543,6 +544,19 @@ class MainActivity : Activity() {
                 connection?.disconnect()
             }
         }.start()
+    }
+
+    private fun fetchSha256(checksumUrl: String): String {
+        if (checksumUrl.isBlank()) return ""
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(checksumUrl).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            if (conn.responseCode != 200) return ""
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            Regex("[a-fA-F0-9]{64}").find(body)?.value?.lowercase() ?: ""
+        } catch (_: Exception) { "" } finally { conn?.disconnect() }
     }
 
     private fun compareVersions(first: String, second: String): Int {
