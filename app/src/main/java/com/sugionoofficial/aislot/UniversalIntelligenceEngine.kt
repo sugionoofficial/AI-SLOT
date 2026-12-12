@@ -24,6 +24,7 @@ data class IntelligenceReport(
     val outcomePercentages: Map<String, Double>,
     val entropyBits: Double,
     val holdoutCount: Int,
+    val scoredHoldoutCount: Int,
     val baselineBrierScore: Double?,
     val transitionBrierScore: Double?,
     val relativeBrierImprovement: Double?,
@@ -62,7 +63,7 @@ object UniversalIntelligenceEngine {
 
         if (total < MIN_TOTAL_SAMPLES) {
             return IntelligenceReport(
-                gameId, total, counts, percentages, entropy, 0,
+                gameId, total, counts, percentages, entropy, 0, 0,
                 null, null, null, null,
                 "INSUFFICIENT_DATA",
                 "Diperlukan minimal $MIN_TOTAL_SAMPLES hasil agar pembagian data kronologis menyediakan set pelatihan dan sedikitnya 100 sampel holdout."
@@ -76,7 +77,7 @@ object UniversalIntelligenceEngine {
 
         if (categories.size < 2) {
             return IntelligenceReport(
-                gameId, total, counts, percentages, entropy, holdout.size,
+                gameId, total, counts, percentages, entropy, holdout.size, 0,
                 null, null, null, null,
                 "NOT_ENOUGH_VARIATION",
                 "Data pelatihan hanya memiliki satu kategori hasil; model transisi belum dapat diuji."
@@ -113,7 +114,7 @@ object UniversalIntelligenceEngine {
 
         if (scored < MIN_HOLDOUT_SAMPLES) {
             return IntelligenceReport(
-                gameId, total, counts, percentages, entropy, holdout.size,
+                gameId, total, counts, percentages, entropy, holdout.size, scored,
                 null, null, null, null,
                 "VALIDATION_INSUFFICIENT",
                 "Data holdout belum cukup untuk menguji pola transisi secara andal."
@@ -143,6 +144,7 @@ object UniversalIntelligenceEngine {
             outcomePercentages = percentages,
             entropyBits = entropy,
             holdoutCount = holdout.size,
+            scoredHoldoutCount = scored,
             baselineBrierScore = baselineBrier,
             transitionBrierScore = transitionBrier,
             relativeBrierImprovement = improvement * 100.0,
