@@ -385,7 +385,7 @@ class MainActivity : Activity() {
         ))
 
         page.addView(TextView(this).apply {
-            text = "OCR diproses secara lokal setelah persetujuan Android. Statistik WIN/LOSS adalah catatan manual, bukan prediksi hasil game."
+            text = "OCR lokal mendeteksi teks WIN/LOSE setelah izin Android. Hasil otomatis perlu diverifikasi; analisis statistik bukan jaminan prediksi."
             textSize = 10f
             setTextColor(Color.rgb(122, 140, 150))
             gravity = Gravity.CENTER
