@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.ScrollView
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
@@ -192,9 +193,11 @@ class MainActivity : Activity() {
             val screenWidth = resources.displayMetrics.widthPixels
             val sideSpace = (24 * density).toInt()
             val contentWidth = minOf(maxContentWidth, screenWidth - sideSpace)
-            addView(page, LayoutParams(contentWidth, LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            })
+            addView(page, FrameLayout.LayoutParams(
+                contentWidth,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL
+            ))
         }
         setContentView(scroll)
         overlayStatusView.text = if (Settings.canDrawOverlays(this)) {
